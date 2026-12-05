@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { performance } from 'node:perf_hooks'
 
-const baseURL = process.env.THINKFIRST_SMOKE_URL || 'http://127.0.0.1:3100'
+const baseURL = process.env.THINKFIRST_SMOKE_URL || 'http://localhost:3100'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright')
 const browser = await chromium.launch({ headless: true })

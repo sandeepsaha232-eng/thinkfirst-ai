@@ -29,7 +29,8 @@ jobs:
           "$RUNNER_TEMP/thinkfirst-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Exercise browser flows on an isolated local instance
         env:
-          THINKFIRST_SMOKE_URL: http://127.0.0.1:3100
+          THINKFIRST_SMOKE_URL: http://localhost:3100
+          FIGMA_PUBLIC_URL: http://localhost:3100
           THINKFIRST_PUBLIC_BUILD: '1'
           PORT: '3100'
         run: |
