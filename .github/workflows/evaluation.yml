@@ -1,0 +1,44 @@
+name: Evaluation checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Lint evaluation and tutoring code
+        run: pnpm dlx oxlint@1.50.0 src/lib/evaluation src/lib/tutor scripts
+      - run: pnpm typecheck
+      - name: Run policy, mocked Gemini, and security tests and build production
+        run: pnpm build:public
+      - name: Install Chromium for browser tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/thinkfirst-browser" --no-save playwright@1.58.2
+          "$RUNNER_TEMP/thinkfirst-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise browser flows on an isolated local instance
+        env:
+          THINKFIRST_SMOKE_URL: http://127.0.0.1:3100
+          THINKFIRST_PUBLIC_BUILD: '1'
+          PORT: '3100'
+        run: |
+          pnpm dev > "$RUNNER_TEMP/thinkfirst.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/thinkfirst.log"' EXIT
+          for attempt in {1..30}; do
+            if curl --silent --fail "$THINKFIRST_SMOKE_URL" > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --silent --fail "$THINKFIRST_SMOKE_URL" > /dev/null
+          PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/thinkfirst-browser/node_modules/playwright" node scripts/browser-smoke.mjs

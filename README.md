@@ -1,64 +1,105 @@
 # ThinkFirst AI
 
-ThinkFirst AI is a Binary Search tutor for PromptWars’ *The AI Learning Companion — Teach, Don’t Tell* challenge. It gives the learner up to three turns to explain the official exercise, then reports what their reasoning demonstrated and suggests one next step.
+## Product overview
 
-## Run locally
+ThinkFirst AI teaches the reasoning behind Binary Search. Learners explain what they inspect and how the bounds change. NOVA evaluates the explanation, guides incomplete attempts, and records what the learner demonstrated in an anonymous run.
 
-Use the Node.js and pnpm versions in [`.mise.toml`](.mise.toml). With mise active, install the locked dependencies using `pnpm install --frozen-lockfile`. Copy [`.env.example`](.env.example) to `.env.local` and set `GEMINI_API_KEY` there. Keep the file private. `GEMINI_MODEL` defaults to `gemini-3.1-flash-lite`.
+## Live deployment
 
-In Figma Make, use the project’s preview and server-side secret editor. Outside Make, start the public app with `THINKFIRST_PUBLIC_BUILD=1 pnpm dev` and open `http://localhost:3000` or the configured `PORT`. Development can use expiring in-memory test runs. Set both Upstash REST variables to develop against shared storage.
+[Open ThinkFirst AI](https://thinkfirst-ai-coral.vercel.app/) · [Technical Showcase](https://thinkfirst-ai-coral.vercel.app/technical-showcase) · [Evaluation manifest](https://thinkfirst-ai-coral.vercel.app/evaluation.json)
 
-| Command | Purpose |
+## Official challenge compliance
+
+The official run uses the original Concept Card and its exact array and target. The server enforces at most three turns, two progressive hints and one neutral clarification. If clarification is used, the run has at most one hint. Empty, off-topic and instruction-override messages spend a turn without spending a hint. An explicit solution request and an unsuccessful final turn authorize the worked trace. The completed run shows an official understanding label and one next step.
+
+The [requirement matrix](EVALUATION.md) records verification separately for each requirement. **Production Gemini grading is blocked at configuration validation.** Mock-provider results establish application behaviour under defined model outputs.
+
+## Unique product differentiators
+
+| Feature | What it makes possible | Implementation |
+| --- | --- | --- |
+| NOVA | See whether the tutor is listening, evaluating, providing guidance, or completing a run. Visual state follows the current run. | [Companion and workspace](<src/app/(frontend)/think-first.tsx>) |
+| Reasoning Canvas | Draft bounds, midpoint comparisons, and decisions before submitting. | [Trace builder](<src/app/(frontend)/trace-builder.tsx>) |
+| Misconception Map and Learning Insights | See demonstrated skills, observed gaps, and insufficient evidence after a run. | [Assessment](src/lib/tutor/flow.ts) |
+| Adaptive Practice | Follow one recommended next step into a separate exercise when Practice Arena is enabled. | [Assessment and catalogue](src/lib/tutor/problems.ts) |
+| Practice Arena | Practise Binary Search on independent cases, including empty and absent-target arrays. | [Computed reference traces](src/lib/tutor/reference.ts) |
+| Solution Replay | Step through authorized comparisons and see how the range changes. | [Replay controls](<src/app/(frontend)/think-first.tsx>) |
+| Multilingual tutoring and read-aloud | Choose English, Hindi, or Bengali tutor wording. Speech uses an available browser voice. | [Tutor wording](src/lib/tutor/tutor-copy.ts) |
+| Continuous motion | Maintain a shared visual identity throughout learning with motion controls. | [Animation styles](<src/app/(frontend)/styles.css>) |
+
+## How NOVA teaches
+
+A learner writes their explanation or drafts a structured trace. Gemini receives the selected Concept Card rubric, current submission, and relevant earlier attempts. It returns a structured assessment and hint focus. The server chooses vetted, progressively more informative wording. It checks evidence quotes against the learner’s submitted text and applies the official grading and disclosure rules. [Provider](src/lib/tutor/provider.ts) · [State machine](src/lib/tutor/flow.ts)
+
+## Architecture diagram
+
+```mermaid
+flowchart LR
+    Browser["Browser and NOVA"] --> Route["Next.js session API"]
+    Route --> Redis["Upstash Redis"]
+    Route --> Rules["Tutoring rules"]
+    Rules --> Card["Concept Card and reference"]
+    Rules --> Gemini["Gemini evaluation"]
+    Rules --> Report["Authorized response"]
+    Report --> Browser
+```
+
+The home page, Technical Showcase and evaluation metadata are pre-rendered. Anonymous session mutations run in the Next.js server. [API contract](TUTOR_API.md)
+
+## AI orchestration workflow
+
+1. Validate the request, session ownership and idempotency record.
+2. Reserve the current run revision and consider deterministic handling for empty messages, known overrides and explicit solution requests.
+3. For substantive turns, call Gemini once with the selected rubric and validate intent, checkpoints, and exact evidence quotes.
+4. Apply the hint, clarification, assessment, or solution policy and atomically commit the next state.
+5. Return the same committed state for a retried request ID. An unfinished concurrent submission can be retried after the prior request resolves.
+
+## Security architecture
+
+Keys are read server-side. The API validates same-origin browser requests, payload size, ownership and request IDs. Sessions are bound to HttpOnly cookies, expire after 30 minutes, and use rate limits plus an expiring per-run lease. Trust decisions and reference solutions stay on the server. A provider rejection is translated into a sanitized error, and learner code is never executed. [Session routes](src/lib/tutor/http.ts) · [Redis primitives](src/lib/tutor/store.ts) · [Audit and boundaries](EVALUATION-AUDIT.md)
+
+## Automated testing results
+
+| Check | Evidence |
 | --- | --- |
-| `pnpm test` | Run deterministic route, storage and security tests with mocked provider responses. |
-| `pnpm test:gemini` | Make real Gemini requests. Inject the key into the process using your secure environment. |
-| `pnpm typecheck` | Type-check the Next.js project. |
-| `pnpm build:public` | Build the public tutor using the Vercel route set. Set the Upstash variables before running the production server. |
-| `figma make verify-deploy` | Inspect Make’s production routes from a connected Make environment. |
+| Application policy, mocked model and security | Build-produced counts appear in the [manifest](https://thinkfirst-ai-coral.vercel.app/evaluation.json). Run locally with `pnpm test`. |
+| Real Gemini | Separate `pnpm test:gemini` check. The last production browser submission failed configuration validation, and a passing live result has yet to be recorded. |
+| Browser and CI | [GitHub Actions](https://github.com/sandeepsaha232-eng/thinkfirst-ai/actions) is the source for workflow results. The [evaluation matrix](EVALUATION.md) records hands-on checks and local limitations. |
 
-## Architecture
+## Local development instructions
 
-The existing React 19, Next.js App Router, TypeScript, Tailwind and motion interface calls same-origin POST route handlers. The official exercise and its public learning notes appear in the browser. Only the tutor server imports the worked trace and the assessment rubric.
+Use Node.js 24.22.3 and pnpm 10.34.3 from [.mise.toml](.mise.toml).
 
-Gemini receives the Concept Card, the grading rubric, permitted response types and relevant history. Learner content is passed separately as untrusted data. The response schema requires an intent, correctness judgment, checkpoint coverage, verbatim evidence, focus, response proposal, hint opening and next-step choice. The server checks the schema and matches evidence to learner text. It combines Gemini’s gap and hint choices with vetted phrasing from the card and renders assessments from the actual transition. Gemini has no authority to reveal the solution or change counters.
+```sh
+pnpm install --frozen-lockfile
+cp .env.example .env.local
+THINKFIRST_PUBLIC_BUILD=1 pnpm dev
+pnpm typecheck
+pnpm build:public
+```
 
-| Learner input | Server behaviour |
+The public build runs policy and mock tests before compilation and records their actual result in the build’s evaluation manifest. Local development can use the in-memory session store. The production runtime uses Upstash.
+
+## Environment variable configuration
+
+| Variable | Purpose |
 | --- | --- |
-| Complete trace | End immediately and show Demonstrated Understanding with zero hints, or Developing after a hint. |
-| Partial or incorrect trace, turns 1–2 | Offer a progressive hint. On turn 1, the tutor may instead ask a neutral question about genuinely ambiguous information. Only one hint remains if clarification was used. |
-| Empty, off-topic or instruction override | Redirect and consume a learner turn without consuming a hint. On turn 3, also close the run with the worked solution and summary. |
-| Explicit solution request or final unsuccessful attempt | End with the worked solution and Getting Started. Replay does not consume another turn. |
-| Start New Run | Start a fresh session with new counters, context, and disclosure state. |
+| `GEMINI_API_KEY` | Server-only Gemini API key |
+| `GEMINI_MODEL` | Optional model override. The default is in [provider.ts](src/lib/tutor/provider.ts). |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Server-side Redis connection for production runs and rate limiting |
+| `TUTOR_PUBLIC_ORIGIN` | Optional additional trusted origin for a reverse proxy |
+| `THINKFIRST_DISABLE_PRACTICE` | Set to `1` before building to expose only the official exercise |
 
-[API and storage details](TUTOR_API.md)
+Use the deployment platform’s secure environment settings for credentials. [Environment examples](.env.example)
 
-## Security, privacy and limitations
+## Evaluation guide
 
-Sessions expire after 30 minutes. A run-specific HttpOnly cookie binds the browser to its run. The API enforces JSON input limits, same-origin browser requests, run and service rate limits, request idempotency and atomic transitions. In production, shared Redis storage keeps simultaneous serverless invocations consistent. Concurrent proposals can still use more than one provider request, but only one transition can commit to the same run revision.
+Open the [Technical Showcase](https://thinkfirst-ai-coral.vercel.app/technical-showcase) for repeatable scenarios, or use [EVALUATION.md](EVALUATION.md) for requirements, test names, procedures, and outcomes. All scenarios use the public product flow. The [submission notes](SUBMISSION.md) include the project description and demonstration outline.
 
-The tutor keeps short-lived reasoning for follow-up context. The interface asks learners to omit personal data. The server removes common email and phone formats and never requests names, accounts or school records. Free-tier Gemini may use submitted content to improve its services. Use fictional, task-only inputs. Learner text is rendered as text and no learner code is executed.
+## Known limitations
 
-The labelled rule-based fallback activates after network, quota or upstream service failures. It has narrower grading coverage than Gemini. Missing credentials and invalid model output give a retryable error with no committed turn. Prompt-injection tests exercise specific attacks. Structured outputs and server-enforced policy reduce exposure to others, while semantic grading can still be mistaken.
-
-## Vercel deployment
-
-1. Import the public [GitHub repository](https://github.com/sandeepsaha232-eng/thinkfirst-ai) into the personal Vercel Hobby project `thinkfirst-ai` with `main` as the production branch. Confirm that your usage qualifies for [Hobby](https://vercel.com/docs/plans/hobby).
-2. Use the free [Gemini Developer API tier](https://ai.google.dev/gemini-api/docs/pricing) and an [Upstash Redis Free database](https://upstash.com/pricing/redis).
-3. In Vercel’s secure Production environment settings, add `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN`. Set the optional `GEMINI_MODEL` or `TUTOR_PUBLIC_ORIGIN` for a model change or proxy origin as needed.
-4. The committed Vercel build command runs the mock suite and TypeScript checks before building the public route set. That route set builds the same tutor UI and API without the Figma-managed CMS routes, which require Make services. Inspect the route table for a static `/` and the three POST endpoints, then test the production URL from a signed-out browser.
-
-## Verification
-
-The local Node test suite passed 32 deterministic cases. It covers the prescribed flows, quota handling, malformed AI responses, concurrent requests, idempotency, isolated runs, and restricted worked-solution disclosure. The live Gemini test requires provider credentials and network access. The Vercel release and Make production-preview checks require their respective environments.
-
-[Submission description, live demo and judge Q&A](SUBMISSION.md)
-
-## Product experience
-
-The public page links to the official challenge, Practice Arena, learning reports, NOVA, and the tutoring philosophy. The Reasoning Laboratory supports editable traces, keyboard submission, reduced motion, high contrast, and optional browser speech synthesis for visible tutor messages. Tools for playback, elimination shading and the worked table use server-authorized solution data.
-
-The official exercise remains the Concept Card array and target. Eight separate Binary Search extensions cover difficulty and edge cases. The server derives references and binds a run to the selected problem and language. Set `THINKFIRST_DISABLE_PRACTICE=1` and rebuild to verify or publish the official challenge on its own.
-
-Gemini scores the selected exercise in one structured request. The system prompt distinguishes untrusted learner text from rubric and session rules. The server validates checkpoints and exact evidence quotes, controls all solution and turn decisions, and publishes the qualitative Misconception Map only after completion. A deterministic recommendation links to one follow-up exercise where practice is enabled.
-
-English, Hindi, and Bengali tutor messages use localized wording selected by the validated response. The official Concept Card, practice problems and worked replay are presented in English. Speech requires a matching browser voice. Assessment depends on access to a working Gemini key and model. During qualifying outages, the existing rule-based fallback applies only to the official English exercise.
+- Live model grading remains blocked until production has a valid Gemini key and model. Configuration or invalid-model-response errors preserve the draft and turn.
+- The labelled rule-based fallback is limited to the official English exercise during qualifying provider failures.
+- Hindi and Bengali tutor wording is available. The official written material and worked replay remain English. Browser speech requires a matching voice.
+- Tests cover representative state transitions and override attempts. They cannot certify semantic grading, complete security coverage, or accessibility across every device.
+- The optional code-execution stretch goal is outside this implementation.

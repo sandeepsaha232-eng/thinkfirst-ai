@@ -1,9 +1,12 @@
 import type { Metadata } from 'next'
+import { description, production } from '@/lib/evaluation/evidence'
 import ThinkFirst from './think-first'
 
 export const metadata: Metadata = {
   title: 'ThinkFirst AI — Teach, Don’t Tell',
-  description: 'Practice Binary Search with a tutor that asks you to think first.',
+  description,
+  alternates: { canonical: production },
+  openGraph: { type: 'website', title: 'ThinkFirst AI — Teach, Don’t Tell', description, url: production },
 }
 
 export default function HomePage() {

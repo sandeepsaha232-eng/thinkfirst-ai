@@ -3,10 +3,11 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@10.34.3",
   "scripts": {
     "dev": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --no-deprecation\" next dev --port ${PORT:-3000} --hostname ${FIGMA_DEV_SERVER_HOST:-0.0.0.0}",
     "build": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --no-deprecation\" payload build",
-    "build:public": "THINKFIRST_PUBLIC_BUILD=1 next build",
+    "build:public": "node scripts/public-build.mjs",
     "start": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --no-deprecation\" next start",
     "format": "oxfmt",
     "test": "node --test tests/tutor.test.mjs",

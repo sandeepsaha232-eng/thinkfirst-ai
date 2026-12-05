@@ -3,6 +3,7 @@ import test from 'node:test'
 import { checkpoints } from '../src/lib/tutor/card.ts'
 import { createHandler } from '../src/lib/tutor/http.ts'
 import { gemini, TutorFailure } from '../src/lib/tutor/provider.ts'
+import { evaluationManifest } from '../src/lib/evaluation/evidence.ts'
 import { problems } from '../src/lib/tutor/problems.ts'
 import { reference } from '../src/lib/tutor/reference.ts'
 import { memoryStore, redisStore, runtimeStore } from '../src/lib/tutor/store.ts'
@@ -182,24 +183,34 @@ test('fourth learner turn is rejected', async () => {
   assert.equal((await run.answer(correct)).status, 403)
 })
 
-test('distinct concurrent submissions across handlers commit only one transition', async () => {
+test('distinct concurrent submissions across handlers invoke the tutor once', async () => {
   let count = 0
   let release
+  let enter
   const gate = new Promise(resolve => { release = resolve })
+  const entered = new Promise(resolve => { enter = resolve })
   const store = memoryStore()
   const tutor = async input => {
-    if (++count === 2) release()
+    count++
+    enter()
     await gate
     return mock(input)
   }
   const firstApi = app(tutor, store)
   const secondApi = app(tutor, store)
   const run = await start(firstApi)
-  const results = await Promise.all([run.answer(trace), secondApi.call('message', {
-    sessionId: run.sessionId, action: 'answer', learnerMessage: partial,
-  }, run.cookie)])
-  assert.deepEqual(results.map(result => result.status).sort(), [200, 409])
-  counters(results.find(result => result.status === 200), 1, 1, 'hint')
+  const first = run.answer(trace)
+  await entered
+  try {
+    const conflict = await secondApi.call('message', {
+      sessionId: run.sessionId, action: 'answer', learnerMessage: partial,
+    }, run.cookie)
+    assert.equal(conflict.status, 409)
+    assert.equal(count, 1)
+  } finally {
+    release()
+  }
+  counters(await first, 1, 1, 'hint')
   counters(await run.answer(trace), 2, 2, 'hint')
 })
 
@@ -408,4 +419,70 @@ test('reasoning diagnostics remain private until completion and require grounded
     ...mock(partial), conceptEvidence: [{ concept: 'direction', quote: 'I eliminated the left range.' }],
   })))
   assert.equal((await fabricated.answer(input)).body.error, 'provider_response')
+})
+
+test('the official problem and its deterministic reference match the challenge card', () => {
+  const official = problems.find(problem => problem.id === 'binary-search')
+  assert.deepEqual(official.values, [3, 8, 12, 17, 23, 31, 38, 42, 56])
+  assert.equal(official.target, 31)
+  const result = reference(official.id)
+  assert.deepEqual(result.steps.map(({low, high, mid}) => [low, high, mid]), [[0, 8, 4], [5, 8, 6], [5, 5, 5]])
+  assert.equal(result.finalIndex, 5)
+})
+
+test('a contradicted model assessment can request a targeted hint without claiming mastery', async () => {
+  const contradiction = 'After checking the midpoint I would always move high, even if the target is larger.'
+  const tutor = async () => ({ ...mock(partial), gap: 'direction', evidence: ['I would always move high'] })
+  const run = await start(app(tutor))
+  const result = await run.answer(contradiction)
+  counters(result, 1, 1, 'hint')
+  assert.match(result.body.session.messages.at(-1).text, /discard/u)
+  assert.equal(result.body.session.assessment, undefined)
+  assert.equal(result.body.solution, null)
+})
+
+test('duplicate concurrent IDs can retry without spending another model request', async () => {
+  let finish
+  let enter
+  let calls = 0
+  const started = new Promise(resolve => { enter = resolve })
+  const wait = new Promise(resolve => { finish = resolve })
+  const run = await start(app(async input => { calls++; enter(); await wait; return mock(input) }))
+  const id = crypto.randomUUID()
+  const first = run.answer(trace, id)
+  await started
+  try {
+    assert.equal((await run.answer(trace, id)).status, 409)
+  } finally {
+    finish()
+  }
+  const result = await first
+  assert.deepEqual((await run.answer(trace, id)).body, result.body)
+  assert.equal(calls, 1)
+})
+
+test('lease expiry does not let an old owner clear a new reservation', async () => {
+  let clock = 0
+  const store = memoryStore(() => clock)
+  await store.create('run', 'old', 60)
+  assert.equal(await store.reserve('run', 'old', 'lease', 'first', 30), true)
+  clock = 31000
+  assert.equal(await store.reserve('run', 'old', 'lease', 'second', 30), true)
+  await store.release('lease', 'first')
+  assert.equal(await store.reserve('run', 'old', 'lease', 'third', 30), false)
+})
+
+test('provider rejection responses do not expose provider bodies, simulated credentials or protected solutions', async () => {
+  const sentinel = 'private-provider-rejection-value'
+  const failing = gemini(async (_url, options) => {
+    assert.equal(options.headers['x-goog-api-key'], sentinel)
+    return new Response(sentinel, { status: 403 })
+  }, { GEMINI_API_KEY: sentinel })
+  const run = await start(app(failing))
+  const response = await run.answer(partial)
+  assert.equal(response.status, 503)
+  assert.equal(response.body.error, 'provider_configuration')
+  assert.doesNotMatch(JSON.stringify(response.body), new RegExp(sentinel))
+  assert.equal('solution' in response.body, false)
+  assert.doesNotMatch(JSON.stringify(evaluationManifest()), new RegExp(sentinel))
 })

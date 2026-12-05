@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { reference } from './reference.ts'
 import { findProblem, officialProblem } from './problems.ts'
 import { isLocale } from './tutor-copy.ts'
@@ -168,14 +168,28 @@ async function submit(request: Request, body: Record<string, unknown>, requestId
     if (move.kind === 'solution' && state.disclosed) return snapshot(state)
     throw new RequestError(403, 'completed', 'This run is complete. Start a new run to continue.')
   }
-  if (!await store.limit(namespace + 'run-limit:' + sessionId, 8, 60)) throw throttle()
-  if (move.kind === 'answer' && !await store.limit(namespace + 'tutor-limit', 120, 60)) throw throttle()
-  const updated = await advance(state, move, tutor)
-  updated.seen.push({ id: requestId, fingerprint })
-  if (await store.replace(key, record!, JSON.stringify(updated))) return snapshot(updated)
-  const latest = readRun(await store.get(key), owner)
-  if (latest.seen.some(item => item.id === requestId && item.fingerprint === fingerprint)) return snapshot(latest)
-  throw conflict()
+  const lease = namespace + 'lease:{' + key + '}'
+  const leaseToken = randomUUID()
+  if (!await store.reserve(key, record!, lease, leaseToken, 30)) {
+    const latest = readRun(await store.get(key), owner)
+    if (latest.seen.some(item => item.id === requestId && item.fingerprint === fingerprint)) return snapshot(latest)
+    throw conflict()
+  }
+  try {
+    if (!await store.limit(namespace + 'run-limit:' + sessionId, 8, 60)) throw throttle()
+    const updated = await advance(state, move, async (input, context) => {
+      if (!await store.limit(namespace + 'tutor-limit', 120, 60)) throw throttle()
+      return tutor(input, context)
+    })
+    updated.seen.push({ id: requestId, fingerprint })
+    if (await store.replace(key, record!, JSON.stringify(updated))) return snapshot(updated)
+    const latest = readRun(await store.get(key), owner)
+    if (latest.seen.some(item => item.id === requestId && item.fingerprint === fingerprint)) return snapshot(latest)
+    throw conflict()
+  } finally {
+    // A timed lease still releases automatically if the storage service is temporarily unavailable.
+    await store.release(lease, leaseToken).catch(() => {})
+  }
 }
 
 export function createHandler(endpoint: Endpoint, dependency?: Services) {

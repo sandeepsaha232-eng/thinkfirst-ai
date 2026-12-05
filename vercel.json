@@ -1,4 +1,4 @@
 {
   "framework": "nextjs",
-  "buildCommand": "pnpm test && pnpm typecheck && pnpm build:public"
+  "buildCommand": "pnpm typecheck && pnpm build:public"
 }

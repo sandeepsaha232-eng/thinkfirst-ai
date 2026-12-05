@@ -6,6 +6,7 @@ import {
   makeSiteSettings,
   sanitizeHtmlAttribute,
 } from "@/lib/make-site-settings"
+import { allowIndexing, production } from "@/lib/evaluation/evidence"
 import "./styles.css"
 
 const defaultTitle = "figma-make-app"
@@ -21,14 +22,12 @@ const googleAnalyticsId = sanitizeHtmlAttribute(
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+    production,
   ),
   title,
   description,
   robots:
-    makeSiteSettings.robots?.index === false
-      ? { follow: false, index: false }
-      : undefined,
+    allowIndexing() ? { follow: true, index: true } : { follow: false, index: false },
   icons: favicon ? { icon: favicon } : undefined,
   openGraph: {
     title,
@@ -49,7 +48,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   const language = sanitizeHtmlAttribute(makeSiteSettings.language) || "en"
-  const addBypassLinks = makeSiteSettings.accessibility?.addBypassLinks === true
+  const addBypassLinks = allowIndexing() || makeSiteSettings.accessibility?.addBypassLinks === true
   const customScripts = makeSiteSettings.customScripts
 
   return (
