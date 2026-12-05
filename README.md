@@ -12,25 +12,25 @@ ThinkFirst AI teaches the reasoning behind Binary Search. Learners explain what 
 
 The official run uses the original Concept Card and its exact array and target. The server enforces at most three turns, two progressive hints and one neutral clarification. If clarification is used, the run has at most one hint. Empty, off-topic and instruction-override messages spend a turn without spending a hint. An explicit solution request and an unsuccessful final turn authorize the worked trace. The completed run shows an official understanding label and one next step.
 
-The [requirement matrix](EVALUATION.md) records verification separately for each requirement. **Production Gemini grading is blocked at configuration validation.** Mock-provider results establish application behaviour under defined model outputs.
+The [requirement matrix](EVALUATION.md) records verification separately for each requirement. The previous Gemini configuration failure was caused by rejecting Google’s newer `AQ.` API-key format before requests reached Gemini. Source now accepts both that format and legacy keys. Live local tutor grading and generated-English-audio transcription both passed after the fix; production still needs this change deployed.
 
 ## Unique product differentiators
 
-| Feature | What it makes possible | Implementation |
-| --- | --- | --- |
-| NOVA | See whether the tutor is listening, evaluating, providing guidance, or completing a run. Visual state follows the current run. | [Companion and workspace](<src/app/(frontend)/think-first.tsx>) |
-| Reasoning Canvas | Draft bounds, midpoint comparisons, and decisions before submitting. | [Trace builder](<src/app/(frontend)/trace-builder.tsx>) |
-| Misconception Map and Learning Insights | See demonstrated skills, observed gaps, and insufficient evidence after a run. | [Assessment](src/lib/tutor/flow.ts) |
-| Adaptive Practice | Follow one recommended next step into a separate exercise when Practice Arena is enabled. | [Assessment and catalogue](src/lib/tutor/problems.ts) |
-| Practice Arena | Practise Binary Search on independent cases, including empty and absent-target arrays. | [Computed reference traces](src/lib/tutor/reference.ts) |
-| NOVA Voice Reasoning — Speak Your Thoughts | Record an explanation, review/edit the automatically detected transcript and language, then explicitly submit it through the same assessment flow. Recording and transcription use no learner turns. | [Voice recorder](src/app/(frontend)/voice-answer.tsx) · [Isolated transcription route](src/lib/tutor/transcription-http.ts) |
-| Multilingual tutoring and read-aloud | Hinglish is the default; learners can choose English, Hindi, or Bengali. Browser speech is optional and uses an installed, matching voice. | [Tutor wording](src/lib/tutor/tutor-copy.ts) |
-| Solution Replay | Step through authorized comparisons and see how the range changes. | [Replay controls](<src/app/(frontend)/think-first.tsx>) |
-| Continuous motion and navigation | Keep the galaxy through the homepage and workspace, collapse the navbar while scrolling down, and move between sections smoothly. Motion controls respect reduced-motion preferences. | [Animation and navigation](<src/app/(frontend)/think-first.tsx>) |
+| Feature                                    | What it makes possible                                                                                                                                                                               | Implementation                                                                                                                |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| NOVA                                       | See whether the tutor is listening, evaluating, providing guidance, or completing a run. Visual state follows the current run.                                                                       | [Companion and workspace](<src/app/(frontend)/think-first.tsx>)                                                               |
+| Reasoning Canvas                           | Draft bounds, midpoint comparisons, and decisions before submitting.                                                                                                                                 | [Trace builder](<src/app/(frontend)/trace-builder.tsx>)                                                                       |
+| Misconception Map and Learning Insights    | See demonstrated skills, observed gaps, and insufficient evidence after a run.                                                                                                                       | [Assessment](src/lib/tutor/flow.ts)                                                                                           |
+| Adaptive Practice                          | Follow one recommended next step into a separate exercise when Practice Arena is enabled.                                                                                                            | [Assessment and catalogue](src/lib/tutor/problems.ts)                                                                         |
+| Practice Arena                             | Practise Binary Search on independent cases, including empty and absent-target arrays.                                                                                                               | [Computed reference traces](src/lib/tutor/reference.ts)                                                                       |
+| NOVA Voice Reasoning — Speak Your Thoughts | Record an explanation, review/edit the automatically detected transcript and language, then explicitly submit it through the same assessment flow. Recording and transcription use no learner turns. | [Voice recorder](<src/app/(frontend)/voice-answer.tsx>) · [Isolated transcription route](src/lib/tutor/transcription-http.ts) |
+| Multilingual tutoring and read-aloud       | Hinglish is the default; learners can choose English, Hindi, or Bengali. Browser speech is optional and uses an installed, matching voice.                                                           | [Tutor wording](src/lib/tutor/tutor-copy.ts)                                                                                  |
+| Solution Replay                            | Step through authorized comparisons and see how the range changes.                                                                                                                                   | [Replay controls](<src/app/(frontend)/think-first.tsx>)                                                                       |
+| Continuous motion and navigation           | Keep the galaxy through the homepage and workspace, collapse the navbar while scrolling down, and move between sections smoothly. Motion controls respect reduced-motion preferences.                | [Animation and navigation](<src/app/(frontend)/think-first.tsx>)                                                              |
 
 ## How NOVA teaches
 
-A learner writes, records a voice explanation, or drafts a structured trace. Voice capture uses `MediaRecorder` and a Web Audio analyser; the browser normalizes a short recording to 16 kHz mono WAV. A cookie-bound, rate-limited transcription endpoint sends inline audio to the existing configured audio-capable Gemini model, validates the transcript and language fields, and does not access the solution reference or mutate learner state. The learner reviews and edits the transcript before explicitly submitting it. The existing tutor then receives the same Concept Card rubric, submission, and relevant earlier attempts as typed reasoning. It returns a structured assessment and hint focus; the server chooses vetted wording and applies the same grading, turn, hint, and disclosure rules. [Voice recorder](src/app/(frontend)/voice-answer.tsx) · [Transcription endpoint](src/lib/tutor/transcription-http.ts) · [Assessment provider](src/lib/tutor/provider.ts) · [State machine](src/lib/tutor/flow.ts)
+A learner writes, records a voice explanation, or drafts a structured trace. Voice capture uses `MediaRecorder` and a Web Audio analyser; the browser normalizes a short recording to 16 kHz mono WAV. A cookie-bound, rate-limited transcription endpoint sends inline audio to the existing configured audio-capable Gemini model, validates the transcript and language fields, and does not access the solution reference or mutate learner state. The learner reviews and edits the transcript before explicitly submitting it. The existing tutor then receives the same Concept Card rubric, submission, and relevant earlier attempts as typed reasoning. It returns a structured assessment and hint focus; the server chooses vetted wording and applies the same grading, turn, hint, and disclosure rules. [Voice recorder](<src/app/(frontend)/voice-answer.tsx>) · [Transcription endpoint](src/lib/tutor/transcription-http.ts) · [Assessment provider](src/lib/tutor/provider.ts) · [State machine](src/lib/tutor/flow.ts)
 
 ## Architecture diagram
 
@@ -63,13 +63,13 @@ Keys are read server-side. The API validates same-origin browser requests, paylo
 
 ## Automated testing results
 
-| Check | Evidence |
-| --- | --- |
-| Application policy, mocked model and security | Build-produced counts appear in the [manifest](https://thinkfirst-ai-coral.vercel.app/evaluation.json). Run locally with `pnpm test`. |
-| Real Gemini | Separate `pnpm test:gemini` check. The last production browser submission failed configuration validation, and a passing live result has yet to be recorded. |
-| Voice provider | `pnpm test` mocks audio and provider replies. Genuine microphone recordings and live Google transcription in the four learner languages have not been independently tested. |
-| Browser smoke | `node scripts/browser-smoke.mjs` checks routes, desktop and mobile flows, scroll-aware navigation, card interaction, motion controls, and reduced-motion behavior. |
-| Browser and CI | [GitHub Actions](https://github.com/sandeepsaha232-eng/thinkfirst-ai/actions) is the source for workflow results. The [evaluation matrix](EVALUATION.md) records hands-on checks and local limitations. |
+| Check                                         | Evidence                                                                                                                                                                                                             |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application policy, mocked model and security | Build-produced counts appear in the [manifest](https://thinkfirst-ai-coral.vercel.app/evaluation.json). Run locally with `pnpm test`.                                                                                |
+| Real Gemini                                   | `node --env-file=.env --test tests/gemini.live.mjs` exercises the configured live tutor with complete and partial traces. Live complete-trace grading passed after the key-format fix.                               |
+| Voice provider                                | `pnpm test` mocks audio and provider replies. A generated English speech sample passed live transcription; physical microphone recordings and live speech in Hindi, Bengali, and Hinglish still need device testing. |
+| Browser smoke                                 | `node scripts/browser-smoke.mjs` checks routes, desktop and mobile flows, scroll-aware navigation, card interaction, motion controls, and reduced-motion behavior.                                                   |
+| Browser and CI                                | [GitHub Actions](https://github.com/sandeepsaha232-eng/thinkfirst-ai/actions) is the source for workflow results. The [evaluation matrix](EVALUATION.md) records hands-on checks and local limitations.              |
 
 ## Voice testing steps
 
@@ -82,7 +82,7 @@ Automated voice coverage uses mocked audio and Gemini responses. To verify the c
 5. Deny microphone access, record silence, and simulate an unavailable transcription service. Confirm each failure leaves the typed answer usable and does not consume a learner turn. Check the transcription endpoint’s rate limit separately by making more than six requests within 15 minutes; it should return `429` without changing the learner run.
 6. Repeat at a narrow mobile viewport. The recorder controls and transcript editor should remain reachable without horizontal scrolling.
 
-Current local verification does not include genuine speech samples: this shell has no Gemini or Upstash production configuration, so the learning run and live transcription cannot be exercised here. Browser microphone access and speech in all four languages still need the manual check above.
+The live local checks use the configured server-side Gemini key; they do not expose it to the browser. A generated English speech sample passed transcription, but physical microphone capture and speech in all four languages still need the manual check above. Deploy this source fix before testing the hosted site again.
 
 ## Safe GitHub sync and push plan
 
@@ -106,13 +106,13 @@ The public build runs policy and mock tests before compilation and records their
 
 ## Environment variable configuration
 
-| Variable | Purpose |
-| --- | --- |
-| `GEMINI_API_KEY` | Server-only Gemini API key |
-| `GEMINI_MODEL` | Optional model override. The default is in [provider.ts](src/lib/tutor/provider.ts). |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Server-side Redis connection for production runs and rate limiting |
-| `TUTOR_PUBLIC_ORIGIN` | Optional additional trusted origin for a reverse proxy |
-| `THINKFIRST_DISABLE_PRACTICE` | Set to `1` before building to expose only the official exercise |
+| Variable                                             | Purpose                                                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `GEMINI_API_KEY`                                     | Server-only Gemini API key                                                           |
+| `GEMINI_MODEL`                                       | Optional model override. The default is in [provider.ts](src/lib/tutor/provider.ts). |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Server-side Redis connection for production runs and rate limiting                   |
+| `TUTOR_PUBLIC_ORIGIN`                                | Optional additional trusted origin for a reverse proxy                               |
+| `THINKFIRST_DISABLE_PRACTICE`                        | Set to `1` before building to expose only the official exercise                      |
 
 Use the deployment platform’s secure environment settings for credentials. [Environment examples](.env.example)
 
