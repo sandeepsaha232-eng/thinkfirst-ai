@@ -90,6 +90,8 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   const [problemId, setProblemId] = useState<ProblemId>('binary-search')
   const [locale, setLocale] = useState<Locale>('en')
   const [conclusion, setConclusion] = useState<string>()
+  const challenge = useRef<HTMLElement>(null)
+  const [challengeVisible, setChallengeVisible] = useState(true)
   const [speaking, setSpeaking] = useState<string>()
   const [speechSupported, setSpeechSupported] = useState(false)
   const [speechNotice, setSpeechNotice] = useState('')
@@ -113,6 +115,12 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     navigationTarget.current = null
     const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
     return () => cancelAnimationFrame(frame)
+  }, [workspace])
+  useEffect(() => {
+    if (!workspace || !challenge.current || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) => setChallengeVisible(entry.isIntersecting), { rootMargin: '-118px 0px 0px' })
+    observer.observe(challenge.current)
+    return () => observer.disconnect()
   }, [workspace])
   useEffect(() => {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
@@ -213,7 +221,10 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     if (voices.length && !voice) { setSpeechNotice('This browser has no voice for the tutor language.'); setSpeaking(undefined); return }
     if (voice) utterance.voice = voice
     utterance.onend = () => setSpeaking(current => current === id ? undefined : current)
-    utterance.onerror = () => { setSpeaking(current => current === id ? undefined : current); setSpeechNotice('The browser could not play this message.') }
+    utterance.onerror = event => {
+      setSpeaking(current => current === id ? undefined : current)
+      if (event.error !== 'canceled' && event.error !== 'interrupted') setSpeechNotice('The browser could not play this message.')
+    }
     setSpeechNotice('')
     setSpeaking(id)
     engine.speak(utterance)
@@ -255,6 +266,12 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
         </div>
       </div>
       {menu && <nav id="tf-mobile-nav" aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 border-t border-white/10 px-4 py-4 xl:hidden">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={() => navigate(id)} className="rounded-lg p-2 text-sm hover:bg-white/10">{label}</a>)}<button type="button" className={startButton + ' min-h-10'} onClick={() => start('binary-search')}>Start Learning</button></nav>}
+      {workspace && !challengeVisible && <div className="border-t border-[#92b9f2]/15 bg-[#10192b]/95 px-4 py-2 text-xs text-[#d4e3fa]">
+        <div className="mx-auto flex max-w-[1260px] flex-wrap items-center gap-x-4 gap-y-1">
+          <strong className="text-[#ffc291]">Target {problem.target}</strong>
+          <span className="font-mono" aria-label="Sorted practice array">[{problem.values.join(', ')}]</span>
+        </div>
+      </div>}
     </header>
     <AnimatePresence>
     {!workspace ? <ProductHome key="home" active={!motionOff} arena={arena} onStart={start}/> :
@@ -279,7 +296,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
       {session?.provider === 'fallback' && <p role="status" className="mb-4 rounded-lg border border-[#8ebcff]/30 bg-[#132543] px-4 py-3 text-sm">Gemini was temporarily unavailable. This reply used the rule-based fallback.</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(300px,1fr)]">
         <div className="grid min-w-0 gap-5">
-          <section aria-labelledby="challenge-heading" className="relative isolate overflow-hidden rounded-3xl border border-[#a3beff]/30 bg-[radial-gradient(ellipse_at_96%_5%,#68416b80,transparent_54%),linear-gradient(145deg,#202e50,#101727_65%)] p-4 shadow-[0_20px_60px_#0005] sm:p-7">
+          <section ref={challenge} aria-labelledby="challenge-heading" className="relative isolate overflow-hidden rounded-3xl border border-[#a3beff]/30 bg-[radial-gradient(ellipse_at_96%_5%,#68416b80,transparent_54%),linear-gradient(145deg,#202e50,#101727_65%)] p-4 shadow-[0_20px_60px_#0005] sm:p-7">
             <div className="mb-5 flex items-start justify-between gap-3 sm:mb-7">
               <div>
                 <p className="mb-2 text-xs font-semibold text-[#b9d2ff]">Practice challenge</p>

@@ -50,6 +50,29 @@
 }
 
 .tf-glint { box-shadow: 0 10px 30px #ff925b35, inset 0 1px #fff8; }
+.tf-hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: '';
+  pointer-events: none;
+  background: radial-gradient(ellipse 35% 47% at var(--tf-light-x, 73%) var(--tf-light-y, 43%), #7badff22, transparent);
+}
+
+@keyframes tf-hero-scroll {
+  to { transform: translateY(-35px) scale(.96); }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .tf-product[data-motion="on"] .tf-hero-companion {
+      animation: tf-hero-scroll linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+
 .tf-product[data-contrast="high"] { background: #050a14; }
 .tf-product[data-contrast="high"] :is(section, button, textarea, select, input, article) { border-color: #8da9d4; }
 .tf-product[data-contrast="high"] :is(p, dd, dt, label, summary) { color: #e0ebff; }

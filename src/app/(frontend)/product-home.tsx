@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { ArrowDown, ArrowDownRight, ArrowRight, CircuitBoard, Crosshair, Eye, GitBranch, ShieldCheck, Telescope } from 'lucide-react'
+import { ArrowDown, ArrowDownRight, ArrowRight, CircuitBoard, Crosshair, Eye, GitBranch, Languages, Layers3, MoveUpRight, ShieldCheck, Telescope } from 'lucide-react'
 import Atmosphere from './atmosphere'
 import BubbleField from './bubble-field'
 import Nova, { OrbitMark } from './nova'
@@ -39,9 +39,16 @@ const faqs = [
   ['Is an account required?', 'You can enter the challenge and start learning immediately without an account.'],
 ]
 
+function moveLight(event: PointerEvent<HTMLElement>) {
+  if (event.pointerType === 'touch') return
+  const bounds = event.currentTarget.getBoundingClientRect()
+  event.currentTarget.style.setProperty('--tf-light-x', ((event.clientX - bounds.left) / bounds.width * 100) + '%')
+  event.currentTarget.style.setProperty('--tf-light-y', ((event.clientY - bounds.top) / bounds.height * 100) + '%')
+}
+
 export default function ProductHome({ active, arena, onStart }: { active: boolean; arena: boolean; onStart: (id: ProblemId) => void }) {
   return <main id="home" className="scroll-mt-24">
-    <section className="relative isolate overflow-hidden border-b border-[#86b5ff]/15">
+    <section onPointerMove={active ? moveLight : undefined} className="tf-hero relative isolate overflow-hidden border-b border-[#86b5ff]/15">
       <Atmosphere active={active}/>
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_77%_37%,#234674a8,transparent_54%),radial-gradient(ellipse_at_91%_100%,#b251444d,transparent_50%)]"/>
       <div className="pointer-events-none absolute inset-0 isolate -z-10"><BubbleField active={active}/></div>
@@ -52,7 +59,7 @@ export default function ProductHome({ active, arena, onStart }: { active: boolea
           <p className={`${body} mt-6`}>Meet NOVA, your AI learning companion that guides your reasoning instead of simply revealing answers.</p>
           <div className="mt-8 flex flex-wrap gap-3"><button className={startButton} onClick={() => onStart('binary-search')}>Start Learning <ArrowRight size={17}/></button><a className={ghost} href="#how-it-works">Explore the Experience <ArrowDownRight size={17}/></a></div>
         </div>
-        <div className="relative mx-auto w-[min(81vw,465px)] lg:w-full">
+        <div className="tf-hero-companion relative mx-auto w-[min(81vw,465px)] lg:w-full">
           <div className="absolute inset-[15%] -z-10 rounded-full bg-[#3c7cb8]/25 blur-[65px]"/>
           <Nova className="w-full drop-shadow-[0_26px_40px_#040815a0]"/>
         </div>
@@ -81,10 +88,18 @@ export default function ProductHome({ active, arena, onStart }: { active: boolea
         <div className={panel}><p className="flex items-center gap-2 text-sm font-semibold text-[#9ec8ff]"><OrbitMark className="size-7"/> Example NOVA hint</p><blockquote className="mt-5 text-xl">“Which part of a sorted range can you rule out after a comparison?”</blockquote><p className="mt-5 border-t border-white/10 pt-4 text-sm text-[#c1cfe6]">The learning report shows which checkpoints your answer demonstrated.</p></div>
       </div>
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[[CircuitBoard,'Adaptive tutoring','Questions and hints follow the trace you submitted.'],[GitBranch,'Misconception map','See the reasoning checkpoints supported by your attempts.'],[Eye,'Visual replay','Step through authorised comparisons and boundary changes.'],[ShieldCheck,'Private by design','Anonymous runs expire. No account is required.']].map(([Icon, label, copy]) => {
-          const FeatureIcon = Icon as typeof CircuitBoard
-          return <div key={String(label)} className={panel}><FeatureIcon className="mb-4 text-[#91bcff]" size={22}/><h3 className="font-semibold">{String(label)}</h3><p className="mt-2 text-sm text-[#bac9e0]">{String(copy)}</p></div>
-        })}
+        {[
+          { Icon: CircuitBoard, label: 'Adaptive tutoring', copy: 'Questions and hints follow the trace you submitted.', wide: true },
+          { Icon: GitBranch, label: 'Misconception map', copy: 'Find the specific reasoning steps that warrant another look.' },
+          { Icon: Languages, label: 'Three tutor languages', copy: 'Work with NOVA in English, Hindi, or Bengali.' },
+          { Icon: Layers3, label: 'Reasoning Canvas', copy: 'Record and submit your own trace.' },
+          { Icon: Eye, label: 'Visual replay', copy: 'Step through authorised comparisons and boundary changes.' },
+          { Icon: Telescope, label: 'Evidence-based insights', copy: 'See demonstrated skills, areas to practise, and missing evidence.', wide: true },
+          { Icon: MoveUpRight, label: 'One recommended next step', copy: 'Use your completed report to choose the next exercise.', wide: true },
+          { Icon: ShieldCheck, label: 'Anonymous sessions', copy: 'Runs expire after 30 minutes. No account is required.', wide: true },
+        ].map(({ Icon, label, copy, wide }) => (
+          <div key={label} className={panel + (wide ? ' lg:col-span-2' : '')}><Icon className="mb-4 text-[#91bcff]" size={22} aria-hidden="true"/><h3 className="font-semibold">{label}</h3><p className="mt-2 text-sm text-[#bac9e0]">{copy}</p></div>
+        ))}
       </div>
     </section>
     <section id="challenge" className={`${section} pt-0 sm:pt-0`}><div className={`${panel} relative overflow-hidden border-[#e7aa82]/35`}><Crosshair className="absolute top-5 right-5 text-[#edac7d]" size={25}/><p className={eyebrow}>Official challenge</p><h2 className={title}>Binary Search</h2><p className={`${body} mt-4`}>Explain how Binary Search finds the target in the official Concept Card exercise, with up to three learner turns.</p><button className={`${startButton} mt-7`} onClick={() => onStart('binary-search')}>Enter the official challenge <ArrowRight size={17}/></button></div></section>
