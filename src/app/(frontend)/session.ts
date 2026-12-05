@@ -1,5 +1,5 @@
 import { diagnosticConcepts, findProblem, type DiagnosticId, type DiagnosticStatus, type ProblemId } from '../../lib/tutor/problems.ts'
-import type { Locale } from '../../lib/tutor/tutor-copy.ts'
+import { isLocale, type Locale } from '../../lib/tutor/tutor-copy.ts'
 
 export const readings = [3, 8, 12, 17, 23, 31, 38, 42, 56] as const
 export const target = 31
@@ -35,7 +35,7 @@ function isSession(v: unknown): v is Session {
   return object(v) && text(v.sessionId) && ['active', 'complete', 'redirect'].includes(String(v.status))
     && ['primary', 'fallback'].includes(String(v.provider))
     && (v.problemId === undefined || !!findProblem(v.problemId))
-    && (v.locale === undefined || ['en', 'hi', 'bn'].includes(String(v.locale)))
+    && (v.locale === undefined || isLocale(v.locale))
     && responseType(v.responseType)
     && count(v.turnsUsed, 3) && count(v.hintsUsed, 2) && count(v.hintLimit, 2) && v.hintsUsed <= v.hintLimit && count(v.clarificationsUsed, 1)
     && object(v.allowed) && typeof v.allowed.answer === 'boolean' && typeof v.allowed.solution === 'boolean'

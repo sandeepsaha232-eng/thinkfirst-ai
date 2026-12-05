@@ -23,23 +23,26 @@ The [requirement matrix](EVALUATION.md) records verification separately for each
 | Misconception Map and Learning Insights | See demonstrated skills, observed gaps, and insufficient evidence after a run. | [Assessment](src/lib/tutor/flow.ts) |
 | Adaptive Practice | Follow one recommended next step into a separate exercise when Practice Arena is enabled. | [Assessment and catalogue](src/lib/tutor/problems.ts) |
 | Practice Arena | Practise Binary Search on independent cases, including empty and absent-target arrays. | [Computed reference traces](src/lib/tutor/reference.ts) |
+| NOVA Voice Reasoning — Speak Your Thoughts | Record an explanation, review/edit the automatically detected transcript and language, then explicitly submit it through the same assessment flow. Recording and transcription use no learner turns. | [Voice recorder](src/app/(frontend)/voice-answer.tsx) · [Isolated transcription route](src/lib/tutor/transcription-http.ts) |
+| Multilingual tutoring and read-aloud | Tutor wording supports English, Hindi, Bengali, and Hinglish. Browser speech is optional and uses an installed, matching voice. | [Tutor wording](src/lib/tutor/tutor-copy.ts) |
 | Solution Replay | Step through authorized comparisons and see how the range changes. | [Replay controls](<src/app/(frontend)/think-first.tsx>) |
-| Multilingual tutoring and read-aloud | Choose English, Hindi, or Bengali tutor wording. Speech uses an available browser voice. | [Tutor wording](src/lib/tutor/tutor-copy.ts) |
 | Continuous motion | Maintain a shared visual identity throughout learning with motion controls. | [Animation styles](<src/app/(frontend)/styles.css>) |
 
 ## How NOVA teaches
 
-A learner writes their explanation or drafts a structured trace. Gemini receives the selected Concept Card rubric, current submission, and relevant earlier attempts. It returns a structured assessment and hint focus. The server chooses vetted, progressively more informative wording. It checks evidence quotes against the learner’s submitted text and applies the official grading and disclosure rules. [Provider](src/lib/tutor/provider.ts) · [State machine](src/lib/tutor/flow.ts)
+A learner writes, records a voice explanation, or drafts a structured trace. Voice capture uses `MediaRecorder` and a Web Audio analyser; the browser normalizes a short recording to 16 kHz mono WAV. A cookie-bound, rate-limited transcription endpoint sends inline audio to the existing configured audio-capable Gemini model, validates the transcript and language fields, and does not access the solution reference or mutate learner state. The learner reviews and edits the transcript before explicitly submitting it. The existing tutor then receives the same Concept Card rubric, submission, and relevant earlier attempts as typed reasoning. It returns a structured assessment and hint focus; the server chooses vetted wording and applies the same grading, turn, hint, and disclosure rules. [Voice recorder](src/app/(frontend)/voice-answer.tsx) · [Transcription endpoint](src/lib/tutor/transcription-http.ts) · [Assessment provider](src/lib/tutor/provider.ts) · [State machine](src/lib/tutor/flow.ts)
 
 ## Architecture diagram
 
 ```mermaid
 flowchart LR
     Browser["Browser and NOVA"] --> Route["Next.js session API"]
+    Browser --> Audio["Same-origin transcription API"]
+    Audio --> Gemini["Configured Gemini audio model"]
     Route --> Redis["Upstash Redis"]
     Route --> Rules["Tutoring rules"]
     Rules --> Card["Concept Card and reference"]
-    Rules --> Gemini["Gemini evaluation"]
+    Rules --> Gemini
     Rules --> Report["Authorized response"]
     Report --> Browser
 ```
@@ -64,7 +67,25 @@ Keys are read server-side. The API validates same-origin browser requests, paylo
 | --- | --- |
 | Application policy, mocked model and security | Build-produced counts appear in the [manifest](https://thinkfirst-ai-coral.vercel.app/evaluation.json). Run locally with `pnpm test`. |
 | Real Gemini | Separate `pnpm test:gemini` check. The last production browser submission failed configuration validation, and a passing live result has yet to be recorded. |
+| Voice provider | `pnpm test` mocks audio and provider replies. Genuine microphone recordings and live Google transcription in the four learner languages have not been independently tested. |
 | Browser and CI | [GitHub Actions](https://github.com/sandeepsaha232-eng/thinkfirst-ai/actions) is the source for workflow results. The [evaluation matrix](EVALUATION.md) records hands-on checks and local limitations. |
+
+## Voice testing steps
+
+Automated voice coverage uses mocked audio and Gemini responses. To verify the complete flow with a real microphone and live transcription:
+
+1. Configure `GEMINI_API_KEY` and the production Upstash variables in the local environment (or use the connected deployment). Keep credentials server-side; do not add them to this repository.
+2. Open the app over `localhost` or HTTPS, start a learning run, and choose **Voice Answer**. Allow microphone access when the browser asks.
+3. Record a short explanation in English, Hindi, Bengali, and Hinglish, stopping after each clip. Check the detected language and transcript, edit the transcript, then submit it explicitly.
+4. Confirm that recording, transcription, retry, and transcript editing leave the learner-turn counter unchanged; only **Submit My Reasoning** should increment it once.
+5. Deny microphone access, record silence, and simulate an unavailable transcription service. Confirm each failure leaves the typed answer usable and does not consume a learner turn. Check the transcription endpoint’s rate limit separately by making more than six requests within 15 minutes; it should return `429` without changing the learner run.
+6. Repeat at a narrow mobile viewport. The recorder controls and transcript editor should remain reachable without horizontal scrolling.
+
+Current local verification does not include genuine speech samples: this shell has no Gemini or Upstash production configuration, so the learning run and live transcription cannot be exercised here. Browser microphone access and speech in all four languages still need the manual check above.
+
+## Safe GitHub sync and push plan
+
+This checkout currently has no commits and no configured Git remote. Before the first push, confirm that `origin` points to the intended GitHub repository, fetch its default branch, and inspect whether it already contains history. If it does, integrate that history without rewriting it; resolve and review the resulting diff, run the checks above, and push a normal commit. Never use a force push. Do not publish `.env.local` or credentials. The public repository link in this README can be used to confirm the intended destination, but no remote sync or push has been performed from this checkout.
 
 ## Local development instructions
 
@@ -100,6 +121,7 @@ Open the [Technical Showcase](https://thinkfirst-ai-coral.vercel.app/technical-s
 
 - Live model grading remains blocked until production has a valid Gemini key and model. Configuration or invalid-model-response errors preserve the draft and turn.
 - The labelled rule-based fallback is limited to the official English exercise during qualifying provider failures.
-- Hindi and Bengali tutor wording is available. The official written material and worked replay remain English. Browser speech requires a matching voice.
+- English, Hindi, Bengali, and Hinglish tutor wording is available. The official challenge and worked replay remain in English. Browser speech requires a matching installed voice.
+- Gemini’s dedicated 3.5 Transcribe model is documented for automatic detection across 85+ languages and code-switching, but uses the Files API. NOVA reuses the configured `GEMINI_MODEL` (default `gemini-3.1-flash-lite`) with inline WAV audio to avoid provider file uploads. The model documentation confirms audio input; live ASR quality, quota, and billing have not been tested for this deployment. See [Gemini audio](https://ai.google.dev/gemini-api/docs/audio), [transcription](https://ai.google.dev/gemini-api/docs/transcribe), [model support and pricing](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite), and [API pricing](https://ai.google.dev/gemini-api/docs/pricing). A configured Google project may incur charges according to its tier. Google documents that free-tier API content may be used to improve its products.
 - Tests cover representative state transitions and override attempts. They cannot certify semantic grading, complete security coverage, or accessibility across every device.
 - The optional code-execution stretch goal is outside this implementation.

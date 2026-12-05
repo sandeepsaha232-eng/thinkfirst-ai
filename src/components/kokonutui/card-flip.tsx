@@ -33,13 +33,13 @@ const PROJECTION = 0.22;
 // A release faster than this (deg/s) always turns at least one face.
 const FLICK_SPEED = 450;
 // Never spin more than this many half turns from one flick.
-const MAX_HALF_TURNS = 6;
+const MAX_HALF_TURNS = 1;
 // Movement below this (px) is a click, not a drag.
 const DRAG_SLOP = 4;
 // How far the card lifts toward the viewer at 90°, in px.
-const LIFT = 36;
+const LIFT = 18;
 // Hover pre-tilt toward the pointer, in degrees.
-const TILT = 6;
+const TILT = 3;
 // Card thickness: stacked slices between the two faces.
 const THICKNESS = 6;
 const SLICES = 7;
@@ -56,10 +56,10 @@ const INTERACTIVE = "button, a, input, select, textarea, [data-no-flip]";
 type Axis = "x" | "y";
 
 export interface CardFlipProps {
-  /** Front face. Defaults to an event ticket. */
-  front?: ReactNode;
-  /** Back face. Defaults to the ticket's entry code and seat. */
-  back?: ReactNode;
+  /** Front face. */
+  front: ReactNode;
+  /** Back face. */
+  back: ReactNode;
   /** Controlled side: true shows the back. */
   flipped?: boolean;
   /** Starting side when uncontrolled. */
@@ -73,6 +73,7 @@ export interface CardFlipProps {
   className?: string;
   /** Classes for both faces, such as background, border and radius. */
   faceClassName?: string;
+  motionDisabled?: boolean;
 }
 
 const mod2 = (n: number) => ((n % 2) + 2) % 2;
@@ -145,9 +146,10 @@ export default function CardFlip({
   defaultFlipped = false,
   onFlippedChange,
   axis = "y",
-  label = "Event ticket",
+  label = "Concept card",
   className,
   faceClassName,
+  motionDisabled = false,
 }: CardFlipProps) {
   const isControlled = flipped !== undefined;
   const [internalFlipped, setInternalFlipped] = useState(defaultFlipped);
@@ -303,17 +305,18 @@ export default function CardFlip({
   useEffect(() => {
     const s = sim.current;
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    s.reduceMotion = query.matches;
+    s.reduceMotion = motionDisabled || query.matches;
     const onChange = () => {
-      s.reduceMotion = query.matches;
+      s.reduceMotion = motionDisabled || query.matches;
     };
+    if (s.reduceMotion) settle();
     query.addEventListener("change", onChange);
     return () => {
       query.removeEventListener("change", onChange);
       cancelAnimationFrame(s.raf);
       s.raf = 0;
     };
-  }, []);
+  }, [motionDisabled, settle]);
 
   // Controlled: follow the prop when it disagrees with where the card lands.
   // `request` re-runs this after every turn the card asks for, so a parent
@@ -521,7 +524,7 @@ export default function CardFlip({
             inert={backVisible}
             style={initial.front}
           >
-            {front ?? <TicketFront />}
+            {front}
             <LightBand bandRef={frontBandRef} shadeRef={frontShadeRef} />
           </div>
 
@@ -533,7 +536,7 @@ export default function CardFlip({
               transform: `${axis === "y" ? "rotateY" : "rotateX"}(180deg) translateZ(${THICKNESS / 2}px)`,
             }}
           >
-            {back ?? <TicketBack />}
+            {back}
             <LightBand bandRef={backBandRef} shadeRef={backShadeRef} />
           </div>
         </div>
@@ -566,150 +569,4 @@ function LightBand({
       />
     </div>
   );
-}
-
-/* Demo faces: an event ticket. Pass your own front and back to replace them. */
-
-const TICKET = {
-  event: "Fieldwork Sessions",
-  edition: "Vol. 04",
-  date: "Sat 21 Nov",
-  time: "19:30",
-  venue: "Hall B, Pier 7",
-  holder: "Jordan Vale",
-  number: "004182",
-  gate: "C",
-  section: "Floor",
-  row: "F",
-  seat: "14",
-};
-
-function TicketFront() {
-  return (
-    <div className="flex h-full flex-col p-5">
-      <div className="flex items-center justify-between">
-        <span className="font-medium text-[11px] text-zinc-500 uppercase tracking-[0.14em] dark:text-zinc-400">
-          Admit one
-        </span>
-        <span className="rounded-md bg-orange-500 px-1.5 py-0.5 font-medium text-[11px] text-white tracking-wide">
-          GA
-        </span>
-      </div>
-
-      <div className="mt-6">
-        <p className="font-medium text-orange-600 text-xs tabular-nums dark:text-orange-400">
-          {TICKET.edition}
-        </p>
-        <h2 className="mt-1 font-semibold text-[26px] leading-[1.05] tracking-tight">
-          {TICKET.event}
-        </h2>
-      </div>
-
-      <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3">
-        <TicketField label="Date" value={TICKET.date} />
-        <TicketField label="Doors" value={TICKET.time} />
-        <TicketField label="Venue" value={TICKET.venue} wide />
-      </dl>
-
-      <div className="-mx-5 my-4 border-zinc-300 border-t border-dashed dark:border-zinc-700" />
-
-      <div className="flex items-end justify-between">
-        <div>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Holder</p>
-          <p className="font-medium text-sm">{TICKET.holder}</p>
-        </div>
-        <p className="font-mono text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
-          No. {TICKET.number}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function TicketBack() {
-  return (
-    <div className="flex h-full flex-col p-5">
-      <div className="flex items-center justify-between">
-        <span className="font-medium text-[11px] text-zinc-500 uppercase tracking-[0.14em] dark:text-zinc-400">
-          Scan at entry
-        </span>
-        <span className="font-mono text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
-          #{TICKET.number}
-        </span>
-      </div>
-
-      <div className="mx-auto mt-4 w-[62%] rounded-xl bg-white p-2.5 ring-1 ring-zinc-200 dark:ring-0">
-        <svg
-          aria-label={`Entry code ${TICKET.number}`}
-          className="block h-auto w-full"
-          role="img"
-          shapeRendering="crispEdges"
-          viewBox={`0 0 ${QR_SIZE} ${QR_SIZE}`}
-        >
-          <path d={QR_PATH} fill="#18181b" />
-        </svg>
-      </div>
-
-      <dl className="mt-auto grid grid-cols-4 gap-2 text-center">
-        <TicketField label="Gate" value={TICKET.gate} />
-        <TicketField label="Section" value={TICKET.section} />
-        <TicketField label="Row" value={TICKET.row} />
-        <TicketField label="Seat" value={TICKET.seat} />
-      </dl>
-
-      <p className="mt-4 border-zinc-200 border-t pt-3 text-[11px] text-zinc-500 leading-snug dark:border-zinc-800 dark:text-zinc-400">
-        Valid for one entry. Re-entry with wristband only.
-      </p>
-    </div>
-  );
-}
-
-function TicketField({
-  label,
-  value,
-  wide,
-}: {
-  label: string;
-  value: string;
-  wide?: boolean;
-}) {
-  return (
-    <div className={cn(wide && "col-span-2")}>
-      <dt className="text-[11px] text-zinc-500 dark:text-zinc-400">{label}</dt>
-      <dd className="font-medium text-sm">{value}</dd>
-    </div>
-  );
-}
-
-// A deterministic, QR-like code: three finder squares and seeded modules.
-const QR_SIZE = 21;
-const QR_PATH = buildQrPath(QR_SIZE, 4182);
-
-function buildQrPath(size: number, seed: number) {
-  let state = seed;
-  const random = () => {
-    state = (state * 16_807) % 2_147_483_647;
-    return state / 2_147_483_647;
-  };
-  const far = size - 7;
-  const inFinder = (x: number, y: number) =>
-    (x < 8 && y < 8) || (x >= far - 1 && y < 8) || (x < 8 && y >= far - 1);
-  const finderCell = (x: number, y: number) => {
-    const fx = x >= far ? x - far : x;
-    const fy = y >= far ? y - far : y;
-    if (fx > 6 || fy > 6 || fx < 0 || fy < 0) {
-      return false;
-    }
-    return Math.max(Math.abs(fx - 3), Math.abs(fy - 3)) !== 2;
-  };
-  let d = "";
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const on = inFinder(x, y) ? finderCell(x, y) : random() > 0.52;
-      if (on) {
-        d += `M${x} ${y}h1v1h-1z`;
-      }
-    }
-  }
-  return d;
 }

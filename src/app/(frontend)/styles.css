@@ -27,6 +27,13 @@
 }
 
 .tf-nova[data-state="listening"] .tf-nova-eyes { filter: drop-shadow(0 0 6px #6ddeff); }
+.tf-nova[data-state="permission-requested"] .tf-nova-eyes { filter: drop-shadow(0 0 4px #ffbd80); }
+.tf-nova[data-state="mic-listening"] .tf-nova-eyes { opacity: .8; }
+.tf-nova[data-state="learner-speaking"] .tf-nova-eyes { filter: drop-shadow(0 0 3px #6ddeff); }
+.tf-nova[data-state="transcribing"] .tf-nova-core { filter: drop-shadow(0 0 8px #80baff); }
+.tf-nova[data-state="transcript-ready"] .tf-nova-core { fill: #79e0bd; }
+.tf-nova[data-state="audio-stopped"] .tf-nova-eyes { opacity: .72; }
+.tf-nova[data-state="speaking"] .tf-nova-core { filter: drop-shadow(0 0 9px #ffb57e); }
 .tf-nova[data-state="hint"] .tf-nova-body { rotate: -3deg; }
 .tf-nova[data-state="clarifying"] .tf-nova-body { rotate: 3deg; }
 .tf-nova[data-state="encouraging"] .tf-nova-rings { opacity: .55; }
@@ -36,6 +43,8 @@
 .tf-nova[data-state="offline"] { filter: saturate(.45); }
 .tf-nova[data-state="offline"] .tf-nova-eyes { opacity: .62; }
 .tf-nova[data-state="offline"] .tf-nova-core { opacity: .49; }
+.tf-product .tf-nova:is([data-state="permission-requested"], [data-state="mic-listening"], [data-state="learner-speaking"], [data-state="transcribing"]) .tf-nova-body { animation-play-state: paused; }
+.tf-product .tf-nova:is([data-state="permission-requested"], [data-state="mic-listening"], [data-state="learner-speaking"], [data-state="transcribing"]) .tf-nova-rings { animation-play-state: paused; }
 
 @media (prefers-reduced-motion: no-preference) {
   .tf-product[data-motion="on"] .tf-nova-body { animation: tf-hover 5s ease-in-out infinite; }
@@ -45,6 +54,7 @@
   .tf-product[data-motion="on"] .tf-scroll-cue svg { animation: tf-hover 2.3s ease-in-out infinite; }
   .tf-product[data-motion="on"] .tf-nova[data-state="evaluating"] .tf-nova-core { animation: tf-core .65s ease-in-out infinite; }
   .tf-product[data-motion="on"] .tf-nova[data-state="evaluating"] .tf-nova-rings { animation-duration: 7s; }
+  .tf-product[data-motion="on"] .tf-nova[data-state="transcribing"] .tf-nova-rings { animation-duration: 11s; }
   .tf-product[data-motion="on"] .tf-nova[data-state="celebrating"] .tf-nova-body { animation-duration: 1.7s; }
   .tf-product[data-motion="on"] .tf-nova[data-state="offline"] .tf-nova-body { animation-play-state: paused; }
 }
@@ -147,4 +157,12 @@
 
 .figma-bypass-link:focus {
   transform: translateY(0);
+}
+
+.tf-widget-grid a {
+  touch-action: manipulation;
+}
+
+.tf-product[data-motion="off"] .tf-widget-grid * {
+  transition-duration: 0s;
 }

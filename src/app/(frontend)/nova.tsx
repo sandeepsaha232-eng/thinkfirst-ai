@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-export type NovaState = 'welcome' | 'listening' | 'evaluating' | 'hint' | 'clarifying' | 'encouraging' | 'celebrating' | 'solution' | 'complete' | 'offline'
+export type NovaState = 'welcome' | 'listening' | 'mic-listening' | 'permission-requested' | 'learner-speaking' | 'transcribing' | 'transcript-ready' | 'audio-stopped' | 'speaking' | 'evaluating' | 'hint' | 'clarifying' | 'encouraging' | 'celebrating' | 'solution' | 'complete' | 'offline'
 
 export function OrbitMark({ className }: { className?: string }) {
   return <svg viewBox="0 0 44 44" className={className} aria-hidden="true">
@@ -13,13 +13,17 @@ export function OrbitMark({ className }: { className?: string }) {
   </svg>
 }
 
-export default function Nova({ state = 'welcome', className = '' }: { state?: NovaState; className?: string }) {
+export default function Nova({ state = 'welcome', className = '', amplitude = 0 }: { state?: NovaState; className?: string; amplitude?: number }) {
   const uid = useId()
   const shell = uid + '-metal'
   const screen = uid + '-screen'
   const eye = uid + '-eye'
   const core = uid + '-core'
-  return <svg className={`tf-nova ${className}`} data-state={state} viewBox="0 0 420 370" aria-hidden="true">
+  const level = Math.max(0, Math.min(1, amplitude))
+  const microphoneGlow = state === 'learner-speaking' && level > 0
+    ? `drop-shadow(0 0 ${Math.round(level * 24)}px #6ddeff)` : undefined
+  const microphoneScale = state === 'learner-speaking' ? 1 + level * .035 : 1
+  return <svg className={`tf-nova ${className}`} data-state={state} data-amplitude={level.toFixed(2)} style={{ filter: microphoneGlow, transform: `scale(${microphoneScale})`, transformOrigin: 'center', transition: 'transform 75ms linear, filter 75ms linear' }} viewBox="0 0 420 370" aria-hidden="true">
     <defs>
       <linearGradient id={shell} x2=".8" y2="1"><stop stopColor="#ebf5ff"/><stop offset=".35" stopColor="#93b4db"/><stop offset=".69" stopColor="#3d6087"/><stop offset="1" stopColor="#182d4c"/></linearGradient>
       <linearGradient id={screen} x2="0" y2="1"><stop stopColor="#172b46"/><stop offset=".38" stopColor="#08172a"/><stop offset="1" stopColor="#030a17"/></linearGradient>
