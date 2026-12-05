@@ -1,6 +1,7 @@
 import type { Session, TurnType } from '../../app/(frontend)/session.ts'
 import { checkpoints, clarification, guidance, redirect, type Gap } from './card.ts'
 import { diagnosticConcepts, officialProblem, type ProblemId, type DiagnosticId } from './problems.ts'
+import { reference } from './reference.ts'
 import { tutorCopy, type Locale } from './tutor-copy.ts'
 import { TutorFailure, type Evaluation, type Tutor } from './provider.ts'
 
@@ -63,6 +64,10 @@ function grounded(input: string, evaluation: Evaluation, attempts: string[]) {
   if (quotes.some(quote => !documents.some(doc => doc.includes(normalise(quote))))) {
     throw new TutorFailure('invalid')
   }
+  if (evaluation.feedbackQuote && !normalise(input).includes(normalise(evaluation.feedbackQuote))) {
+    const { personalizedFeedback: _feedback, feedbackQuote: _quote, ...trusted } = evaluation
+    return trusted
+  }
   return evaluation
 }
 
@@ -72,6 +77,34 @@ function linearSearchProposal(input: string) {
   const negative = /\b(?:not|never|don't|do not|won't|will not|instead of|rather than)\b.{0,45}\b(?:linear search|one by one|sequential(?:ly)?|left to right)\b/u
   const activeProposal = /\b(?:use|apply|perform|do|run|start|choose|check|fetch|scan)\b.{0,45}\blinear search\b|\blinear search\b.{0,45}\b(?:use|apply|perform|do|run|start|choose|check|fetch|scan)\b|\b(?:check|fetch|scan|compare|search)\b.{0,30}\b(?:one by one|left to right|sequentially)\b|\bek[- ]?ek karke\b/u
   return method.test(text) && activeProposal.test(text) && !negative.test(text)
+}
+
+function twoPointerPairSumProposal(input: string) {
+  const text = normalise(input)
+  const pointer = /\b(?:two[- ]pointer|two pointers|both ends|first end.{0,35}second end|start.{0,25}end)\b/u.test(text)
+  const sum = /\b(?:add|adding|sum|plus|make a plus)\b/u.test(text)
+  return pointer && sum
+}
+
+function personalizedFeedback(evaluation: Evaluation, input: string, problemId?: ProblemId) {
+  const feedback = evaluation.personalizedFeedback?.trim()
+  const quote = evaluation.feedbackQuote?.trim()
+  if (!feedback || !quote || feedback.length > 700 || !normalise(input).includes(normalise(quote))) return undefined
+  // Keep unfinished responses from repeating the answer or multiple reference-trace steps.
+  if (evaluation.correctness !== 'correct') {
+    const referenceTrace = reference(problemId ?? officialProblem.id)
+    const finalIndex = referenceTrace.finalIndex
+    if (/\b(?:final answer|answer is|found at index|index is)\s*\d+\b/iu.test(feedback)
+      || (finalIndex >= 0 && new RegExp(String.raw`\b(?:index|position)\s*(?:is|=|:)?\s*${finalIndex}\b`, 'iu').test(feedback))) return undefined
+    const normalFeedback = normalise(feedback)
+    const disclosedSteps = referenceTrace.steps.filter(step => {
+      const value = Number(step.explanation.match(/Array\[\d+\] is (-?\d+)/u)?.[1])
+      return Number.isFinite(value) && new RegExp(String.raw`\b(?:mid(?:point)?\s*(?:index\s*)?(?:is|=|:)?\s*${step.mid}|array\s*\[\s*${step.mid}\s*\])\b`, 'iu').test(normalFeedback)
+        && new RegExp(String.raw`\b${value}\b`, 'u').test(normalFeedback)
+    })
+    if (disclosedSteps.length > 1) return undefined
+  }
+  return feedback
 }
 
 function offline(input: string, attempts: string[]): Evaluation {
@@ -111,6 +144,7 @@ function finish(
   evaluation?: Evaluation,
   redirected = false,
   explicit = false,
+  personalized?: string,
 ) {
   const session = state.session
   const copy = tutorCopy[state.locale ?? 'en']
@@ -148,7 +182,7 @@ function finish(
   }
   return append(state, disclosed ? 'solution' : 'summary', disclosed
     ? copy.solution ?? `${redirected ? 'This exercise asks for a Binary Search trace. ' : ''}Review the worked solution below.`
-    : copy.completed)
+    : personalized ?? copy.completed)
 }
 
 export async function advance(previous: RunState, move: Move, tutor: Tutor): Promise<RunState> {
@@ -205,12 +239,22 @@ export async function advance(previous: RunState, move: Move, tutor: Tutor): Pro
       nextStep: 'linear',
     }
   }
+  if (evaluation.intent !== 'off_topic' && evaluation.intent !== 'injection' && twoPointerPairSumProposal(input)) {
+    const demonstratedCheckpoints = evaluation.demonstratedCheckpoints.filter(checkpoint => checkpoint !== 'midpoints')
+    const missingCheckpoints: (typeof checkpoints)[number][] = evaluation.missingCheckpoints.includes('midpoints')
+      ? evaluation.missingCheckpoints : [...evaluation.missingCheckpoints, 'midpoints']
+    evaluation = {
+      ...evaluation,
+      correctness: 'incorrect', demonstratedCheckpoints, missingCheckpoints,
+      gap: 'midpoints', proposedResponseType: 'hint', hintOpening: 'none', nextStep: 'midpoints',
+    }
+  }
   if (evaluation.intent === 'off_topic' || evaluation.intent === 'injection') {
     return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', copy.redirect ?? redirect)
   }
 
   if (evaluation.evidence.length || evaluation.conceptEvidence?.length) state.lastEvidence = evaluation
-  if (evaluation.correctness === 'correct') return finish(state, false, evaluation)
+  if (evaluation.correctness === 'correct') return finish(state, false, evaluation, false, false, personalizedFeedback(evaluation, input, state.problemId))
   state.attempts.push(input)
   if (evaluation.gap !== 'unspecified') state.lastGap = evaluation.gap
   if (turn === 3) return finish(state, true, evaluation)
@@ -221,7 +265,17 @@ export async function advance(previous: RunState, move: Move, tutor: Tutor): Pro
   }
 
   const tier = session.hintsUsed === 0 ? 0 : 1
-  const message = copy.hints?.[evaluation.gap]?.[tier] ?? prefixes[evaluation.hintOpening] + guidance[evaluation.gap].hint[tier]
+  const modelFeedback = personalizedFeedback(evaluation, input, state.problemId)
+  const twoPointerFallback = evaluation.gap === 'midpoints' && twoPointerPairSumProposal(input)
+    ? locale === 'hinglish'
+      ? 'Tum two-pointer pair-sum approach bata rahe ho: dono ends ki values add karke target se compare karna. Yeh pair-sum ke liye kaam aata hai; Binary Search mein midpoint low/high indices se nikalta hai, endpoint values ko add karke nahi. Tumhare “3 plus 56” step mein tum index add kar rahe ho ya array values?'
+      : locale === 'hi'
+        ? 'आप दोनों सिरों के मान जोड़कर two-pointer pair-sum बता रहे हैं। यह pair-sum के लिए उपयोगी है; Binary Search में midpoint, low/high इंडेक्स से निकलता है—सिरों के मान जोड़कर नहीं। आपके “3 plus 56” वाले चरण में आप इंडेक्स जोड़ रहे हैं या array के मान?'
+        : locale === 'bn'
+          ? 'আপনি দুই প্রান্তের মান যোগ করে two-pointer pair-sum বলছেন। pair-sum-এ এটি কাজে লাগে; Binary Search-এ midpoint low/high index থেকে বের হয়, প্রান্তের মান যোগ করে নয়। আপনার “3 plus 56” ধাপে আপনি index যোগ করছেন, নাকি array-এর মান?'
+          : 'You are describing two-pointer pair-sum by adding the values at both ends. That can work for pair-sum; Binary Search calculates its midpoint from the low and high indices, not by adding endpoint values. In your “3 plus 56” step, are you adding indices or array values?'
+    : undefined
+  const message = modelFeedback ?? twoPointerFallback ?? copy.hints?.[evaluation.gap]?.[tier] ?? prefixes[evaluation.hintOpening] + guidance[evaluation.gap].hint[tier]
   state.priorHints.push(message)
   session.hintsUsed++
   return append(state, 'hint', message)

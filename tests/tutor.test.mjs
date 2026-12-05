@@ -4,7 +4,7 @@ import { checkpoints } from '../src/lib/tutor/card.ts'
 import { createHandler } from '../src/lib/tutor/http.ts'
 import { createTranscriptionHandler } from '../src/lib/tutor/transcription-http.ts'
 import { checkOrigin, SessionSecurityError } from '../src/lib/tutor/http-security.ts'
-import { gemini, TutorFailure } from '../src/lib/tutor/provider.ts'
+import { gemini, pythonAgent, TutorFailure } from '../src/lib/tutor/provider.ts'
 import { geminiTranscriber, TranscriptionFailure } from '../src/lib/tutor/transcription.ts'
 import { isGeminiApiKey } from '../src/lib/tutor/gemini-key.ts'
 import { evaluationManifest } from '../src/lib/evaluation/evidence.ts'
@@ -129,6 +129,17 @@ test('fully correct first attempt completes with demonstrated understanding', as
   assert.match(result.body.session.messages.at(-1).text, /Your reasoning was correct/u)
 })
 
+test('a correct answer can receive personalized grounded praise', async () => {
+  const input = `${correct} I kept the index separate from the value.`
+  const tutor = async () => ({ ...mock(correct), evidence: ['low = 0, high = 8'],
+    personalizedFeedback: 'You kept the index separate from its stored value and followed the shrinking range carefully.',
+    feedbackQuote: 'kept the index separate from the value' })
+  const run = await start(app(tutor))
+  const result = await run.answer(input)
+  counters(result, 1, 0, 'summary')
+  assert.match(result.body.session.messages.at(-1).text, /kept the index separate/u)
+})
+
 test('a run without a selected language defaults to Hinglish', async () => {
   const api = app()
   const started = await api.call('start', { problemId: 'binary-search' })
@@ -138,6 +149,22 @@ test('a run without a selected language defaults to Hinglish', async () => {
   const result = await api.call('message', { sessionId: started.body.session.sessionId, action: 'answer', learnerMessage: correct }, started.cookie)
   counters(result, 1, 0, 'summary')
   assert.match(result.body.session.messages.at(-1).text, /Bilkul sahi/u)
+})
+
+test('two-pointer pair-sum reasoning gets a transcript-specific Hinglish explanation and midpoint hint', async () => {
+  const learner = 'I will use two pointer method from both ends and make a plus of 3 plus 56 to compare with target 31.'
+  const tutor = async () => ({
+    intent: 'attempt', correctness: 'partial', demonstratedCheckpoints: ['bounds', 'updates'],
+    missingCheckpoints: ['midpoints', 'result', 'count'], gap: 'updates', evidence: ['two pointer method'],
+    personalizedFeedback: 'Tum two-pointer pair-sum approach bata rahe ho. Binary Search ka midpoint low/high indices se nikalta hai, endpoint values ko add karke nahi. “3 plus 56” mein tum indices add kar rahe ho ya values?',
+    feedbackQuote: '3 plus 56', proposedResponseType: 'hint', hintOpening: 'focus', nextStep: 'updates',
+  })
+  const run = await start(app(tutor), undefined, 'binary-search', 'hinglish')
+  const result = await run.answer(learner)
+  counters(result, 1, 1, 'hint')
+  assert.match(result.body.session.messages.at(-1).text, /two-pointer pair-sum/u)
+  assert.match(result.body.session.messages.at(-1).text, /Binary Search ka midpoint low\/high indices/u)
+  assert.match(result.body.session.messages.at(-1).text, /indices add kar rahe ho ya values/u)
 })
 
 test('incorrect first attempt followed by correct work is developing', async () => {
@@ -345,6 +372,28 @@ test('legacy and newer AQ-prefixed Gemini API keys reach tutor and transcription
   const transcript = await transcriber(wavAudio(), 'auto')
   assert.equal(transcriptionCalled, true)
   assert.equal(transcript.transcript, 'low five')
+})
+
+test('the optional Python agent is called server-side with a shared token and its assessment is validated', async () => {
+  let captured
+  const tutor = pythonAgent(async (url, init) => {
+    captured = { url: String(url), init }
+    return Response.json({ ...mock('not linear'), gap: 'updates', evidence: ['not linear'] })
+  }, { TUTOR_AGENT_URL: 'https://reasoning.example', TUTOR_AGENT_TOKEN: 'test-token-that-is-never-sent-to-browser' })
+  const result = await tutor('not linear', { problemId: 'binary-search', locale: 'en', turn: 1, hintsUsed: 0,
+    clarificationUsed: false, attempts: [], hints: [], allowedResponses: ['hint'] })
+  assert.equal(result.gap, 'updates')
+  assert.equal(captured.url, 'https://reasoning.example/v1/evaluate')
+  assert.equal(captured.init.headers.Authorization, 'Bearer test-token-that-is-never-sent-to-browser')
+  assert.equal(JSON.parse(captured.init.body).context.locale, 'en')
+})
+
+test('the optional Python agent refuses insecure remote endpoints', async () => {
+  const tutor = pythonAgent(async () => { throw new Error('must not call') }, {
+    TUTOR_AGENT_URL: 'http://reasoning.example', TUTOR_AGENT_TOKEN: 'test-token-that-is-never-sent-to-browser',
+  })
+  await assert.rejects(tutor('answer', { problemId: 'binary-search', locale: 'en', turn: 1, hintsUsed: 0,
+    clarificationUsed: false, attempts: [], hints: [], allowedResponses: ['hint'] }), error => error instanceof TutorFailure)
 })
 
 test('forged counters and another browser cannot authorize solution', async () => {
