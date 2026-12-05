@@ -1,5 +1,6 @@
 import React from "react"
 import type { Metadata } from "next"
+import { Onest } from "next/font/google"
 import Script from "next/script"
 import { BodyCustomCode, renderHeadCustomCode } from "@/lib/make-custom-code"
 import {
@@ -8,6 +9,8 @@ import {
 } from "@/lib/make-site-settings"
 import { allowIndexing, production } from "@/lib/evaluation/evidence"
 import "./styles.css"
+
+const onest = Onest({ subsets: ["latin"], display: "swap", variable: "--font-onest" })
 
 const defaultTitle = "figma-make-app"
 const title = makeSiteSettings.title ?? defaultTitle
@@ -52,12 +55,12 @@ export default function RootLayout({
   const customScripts = makeSiteSettings.customScripts
 
   return (
-    <html lang={language}>
+      <html lang={language} className={onest.variable}>
       <head>
         {renderHeadCustomCode(customScripts?.headStart, "head-start")}
         {renderHeadCustomCode(customScripts?.headEnd, "head-end")}
       </head>
-      <body className="min-h-screen bg-[#080b14] text-[#f1f4fa] antialiased">
+      <body className="min-h-screen bg-[#030303] text-[#F5F5F7] antialiased">
         <BodyCustomCode html={customScripts?.bodyStart} />
         {addBypassLinks && (
           <a className="figma-bypass-link" href="#root">

@@ -14,6 +14,8 @@ function galaxy(canvas: HTMLCanvasElement) {
   let elapsed = 0
   let last = 0
   let active = false
+  let pointerX = .5
+  let pointerY = .5
 
   function paint() {
     if (!ctx) return
@@ -37,13 +39,13 @@ function galaxy(canvas: HTMLCanvasElement) {
       const y = Math.sin(theta) * p.radius * scale * .48
       const gx = x * .92 - y * .39
       const gy = x * .39 + y * .92
-      ctx.globalAlpha = .25 + p.spread * .7
-      ctx.fillStyle = p.warm ? '#ff9a54' : '#64a8ff'
+      ctx.globalAlpha = .4 + p.spread * .58
+      ctx.fillStyle = p.warm ? '#ffd29f' : '#a6ddff'
       ctx.beginPath()
       ctx.arc(
-        w * .58 + gx * ease + Math.cos(p.angle) * w * p.spread * (1 - ease),
-        h * .46 + gy * ease + Math.sin(p.angle) * h * p.spread * (1 - ease),
-        p.size, 0, Math.PI * 2,
+        w * .58 + gx * ease + Math.cos(p.angle) * w * p.spread * (1 - ease) + (pointerX - .5) * -12 * p.spread,
+        h * .46 + gy * ease + Math.sin(p.angle) * h * p.spread * (1 - ease) + (pointerY - .5) * -9 * p.spread,
+        p.size * (p.spread > .92 ? 1.35 : 1), 0, Math.PI * 2,
       )
       ctx.fill()
     }
@@ -70,6 +72,10 @@ function galaxy(canvas: HTMLCanvasElement) {
       if (active) frame = requestAnimationFrame(animate)
       else cancelAnimationFrame(frame)
     },
+    setPointer(x: number, y: number) {
+      pointerX = x
+      pointerY = y
+    },
     destroy() {
       cancelAnimationFrame(frame)
       observer.disconnect()
@@ -92,6 +98,13 @@ export default function Atmosphere({ active, quiet }: { active: boolean; quiet: 
 
   useEffect(() => {
     if (!active) return
+    const move = (event: PointerEvent) => controller.current?.setPointer(event.clientX / window.innerWidth, event.clientY / window.innerHeight)
+    window.addEventListener('pointermove', move, { passive: true })
+    return () => window.removeEventListener('pointermove', move)
+  }, [active])
+
+  useEffect(() => {
+    if (!active) return
     let cancelled = false
     let stop: (() => void) | undefined
     const source = '/thinkfirst-fluid.mjs'
@@ -105,7 +118,7 @@ export default function Atmosphere({ active, quiet }: { active: boolean; quiet: 
   }, [active])
 
   return <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
-    <canvas ref={ink} className={quiet ? 'absolute inset-0 size-full opacity-10' : 'absolute inset-0 size-full opacity-25'} />
-    <canvas ref={stars} data-atmosphere={quiet ? 'lab' : 'home'} data-animation={active ? 'running' : 'paused'} className={quiet ? 'absolute inset-0 size-full opacity-35' : 'absolute inset-0 size-full opacity-80'} />
+    <canvas ref={ink} className={quiet ? 'absolute inset-0 size-full opacity-[0.08]' : 'absolute inset-0 size-full opacity-[0.16]'} />
+    <canvas ref={stars} data-atmosphere={quiet ? 'lab' : 'home'} data-animation={active ? 'running' : 'paused'} className={quiet ? 'absolute inset-0 size-full opacity-55' : 'absolute inset-0 size-full opacity-95'} />
   </div>
 }
