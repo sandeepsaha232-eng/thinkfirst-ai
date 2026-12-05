@@ -42,6 +42,15 @@ export async function post(endpoint: 'start' | 'message' | 'solution', body: obj
   if (response.type === 'opaqueredirect' || [401, 410].includes(response.status)) {
     throw new SessionError('This session is no longer available. Start a new run to continue.', 'redirect')
   }
+  if (response.status === 503) {
+    const issue: unknown = await response.json().catch(() => null)
+    if (object(issue) && issue.error === 'provider_configuration') {
+      throw new SessionError('Gemini could not accept the request. Check the deployed Gemini key and model settings.', 'unavailable')
+    }
+    if (object(issue) && issue.error === 'provider_response') {
+      throw new SessionError('Gemini returned a reply the tutor could not verify. Your turn is still available. Try again.', 'unavailable')
+    }
+  }
   if ([404, 501, 502, 503, 504].includes(response.status)) throw new SessionError('The tutoring service is unavailable right now. Try again shortly.', 'unavailable')
   if (response.status === 403) throw new SessionError('The tutor hasn’t authorised that action yet.')
   if (response.status === 409) throw new SessionError('A submission changed the run while this request was pending. Try again.')

@@ -227,7 +227,7 @@ test('invalid Gemini JSON fails safely without consuming the turn or falling bac
   const run = await start(app(provider))
   const result = await run.answer(trace)
   assert.equal(result.status, 503)
-  assert.equal(result.body.error, 'unavailable')
+  assert.equal(result.body.error, 'provider_response')
   counters(await run.solution(), 1, 0, 'solution')
 })
 

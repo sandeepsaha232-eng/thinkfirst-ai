@@ -185,7 +185,8 @@ export function createHandler(endpoint: Endpoint, dependency?: Services) {
       if (error instanceof RequestError) return send({ error: error.code, message: error.message }, error.status,
         error.status === 429 ? { 'Retry-After': '60' } : undefined)
       const configuration = error instanceof TutorFailure && error.kind === 'configuration'
-      return send({ error: configuration ? 'provider_configuration' : 'unavailable',
+      const invalidReply = error instanceof TutorFailure && error.kind === 'invalid'
+      return send({ error: configuration ? 'provider_configuration' : invalidReply ? 'provider_response' : 'unavailable',
         message: configuration ? 'The Gemini connection is unavailable. Try again once it has been restored.'
           : 'The tutor could not process the request. Try again.' }, 503)
     }
