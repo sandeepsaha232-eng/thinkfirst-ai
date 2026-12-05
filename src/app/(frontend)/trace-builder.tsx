@@ -34,12 +34,12 @@ export default function TraceBuilder({ disabled, onInsert }: {
   function insert() {
     const lines = rows.map(row => columns
       .filter(({ key }) => row[key].trim())
-      .map(({ key, title }) => `${title} = ${row[key].trim()}`)
+      .map(({ key, title }) => `${key === 'value' ? 'Value' : title} = ${row[key].trim()}`)
       .join(', '))
       .filter(Boolean)
       .map((line, position) => `Iteration ${position + 1}: ${line}.`)
     if (index.trim()) lines.push(`Final index: ${index.trim()}.`)
-    if (inspected.trim()) lines.push(`Midpoint elements inspected: ${inspected.trim()}.`)
+    if (inspected.trim()) lines.push(`${inspected.trim()} middle elements inspected.`)
     setNotice(onInsert(lines.join('\n'))
       ? 'Trace added to your answer draft.'
       : 'The draft can hold up to 2,000 characters. Shorten it before adding this trace.')
