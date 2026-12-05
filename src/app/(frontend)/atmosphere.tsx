@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import BubbleField from './bubble-field'
 
 function galaxy(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')
@@ -108,6 +107,5 @@ export default function Atmosphere({ active, quiet }: { active: boolean; quiet: 
   return <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
     <canvas ref={ink} className={quiet ? 'absolute inset-0 size-full opacity-10' : 'absolute inset-0 size-full opacity-25'} />
     <canvas ref={stars} data-atmosphere={quiet ? 'lab' : 'home'} data-animation={active ? 'running' : 'paused'} className={quiet ? 'absolute inset-0 size-full opacity-35' : 'absolute inset-0 size-full opacity-80'} />
-    <BubbleField active={active} quiet={quiet} />
   </div>
 }

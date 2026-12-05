@@ -24,9 +24,9 @@ The [requirement matrix](EVALUATION.md) records verification separately for each
 | Adaptive Practice | Follow one recommended next step into a separate exercise when Practice Arena is enabled. | [Assessment and catalogue](src/lib/tutor/problems.ts) |
 | Practice Arena | Practise Binary Search on independent cases, including empty and absent-target arrays. | [Computed reference traces](src/lib/tutor/reference.ts) |
 | NOVA Voice Reasoning — Speak Your Thoughts | Record an explanation, review/edit the automatically detected transcript and language, then explicitly submit it through the same assessment flow. Recording and transcription use no learner turns. | [Voice recorder](src/app/(frontend)/voice-answer.tsx) · [Isolated transcription route](src/lib/tutor/transcription-http.ts) |
-| Multilingual tutoring and read-aloud | Tutor wording supports English, Hindi, Bengali, and Hinglish. Browser speech is optional and uses an installed, matching voice. | [Tutor wording](src/lib/tutor/tutor-copy.ts) |
+| Multilingual tutoring and read-aloud | Hinglish is the default; learners can choose English, Hindi, or Bengali. Browser speech is optional and uses an installed, matching voice. | [Tutor wording](src/lib/tutor/tutor-copy.ts) |
 | Solution Replay | Step through authorized comparisons and see how the range changes. | [Replay controls](<src/app/(frontend)/think-first.tsx>) |
-| Continuous motion | Maintain a shared visual identity throughout learning with motion controls. | [Animation styles](<src/app/(frontend)/styles.css>) |
+| Continuous motion and navigation | Keep the galaxy through the homepage and workspace, collapse the navbar while scrolling down, and move between sections smoothly. Motion controls respect reduced-motion preferences. | [Animation and navigation](<src/app/(frontend)/think-first.tsx>) |
 
 ## How NOVA teaches
 
@@ -68,6 +68,7 @@ Keys are read server-side. The API validates same-origin browser requests, paylo
 | Application policy, mocked model and security | Build-produced counts appear in the [manifest](https://thinkfirst-ai-coral.vercel.app/evaluation.json). Run locally with `pnpm test`. |
 | Real Gemini | Separate `pnpm test:gemini` check. The last production browser submission failed configuration validation, and a passing live result has yet to be recorded. |
 | Voice provider | `pnpm test` mocks audio and provider replies. Genuine microphone recordings and live Google transcription in the four learner languages have not been independently tested. |
+| Browser smoke | `node scripts/browser-smoke.mjs` checks routes, desktop and mobile flows, scroll-aware navigation, card interaction, motion controls, and reduced-motion behavior. |
 | Browser and CI | [GitHub Actions](https://github.com/sandeepsaha232-eng/thinkfirst-ai/actions) is the source for workflow results. The [evaluation matrix](EVALUATION.md) records hands-on checks and local limitations. |
 
 ## Voice testing steps
@@ -85,7 +86,7 @@ Current local verification does not include genuine speech samples: this shell h
 
 ## Safe GitHub sync and push plan
 
-This checkout currently has no commits and no configured Git remote. Before the first push, confirm that `origin` points to the intended GitHub repository, fetch its default branch, and inspect whether it already contains history. If it does, integrate that history without rewriting it; resolve and review the resulting diff, run the checks above, and push a normal commit. Never use a force push. Do not publish `.env.local` or credentials. The public repository link in this README can be used to confirm the intended destination, but no remote sync or push has been performed from this checkout.
+The local `origin` is `git@github.com:sandeepsaha232-eng/thinkfirst-ai.git`. Work is based on fetched `origin/main` in a `codex/` feature branch; push changes as a regular branch update and never force-push. Keep `.env.local` and credentials out of commits.
 
 ## Local development instructions
 
@@ -95,7 +96,9 @@ Use Node.js 24.22.3 and pnpm 10.34.3 from [.mise.toml](.mise.toml).
 pnpm install --frozen-lockfile
 cp .env.example .env.local
 THINKFIRST_PUBLIC_BUILD=1 pnpm dev
+pnpm test
 pnpm typecheck
+pnpm dlx oxlint@1.50.0 src/lib/evaluation src/lib/tutor scripts
 pnpm build:public
 ```
 

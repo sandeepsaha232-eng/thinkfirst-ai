@@ -18,10 +18,10 @@ type Copy = {
 }
 
 export const tutorCopy: Record<Locale, Copy> = {
-  en: { welcome: 'Try the practice problem in your own words, or ask for a hint.', completed: 'Your trace is complete. Here’s your understanding summary.' },
+  en: { welcome: 'Try the practice problem in your own words, or ask for a hint.', completed: 'Your reasoning was correct: you connected the bounds, midpoint checks, boundary updates, result, and comparison count.' },
   hi: {
     welcome: 'पहले अपने शब्दों में खोज के चरण समझाएँ, या एक संकेत माँगें।',
-    completed: 'आपका ट्रेस पूरा है। अब अपनी समझ की रिपोर्ट देखें।',
+    completed: 'आपकी reasoning सही थी—आपने शुरुआती सीमाएँ, हर मध्य स्थिति और सीमा का बदलाव, अंतिम परिणाम और तुलनाओं की संख्या ठीक से बताई।',
     redirect: 'इस बारी में बताएँ कि Binary Search लक्ष्य को कैसे खोजता है।',
     clarification: 'पिछले संदेश में आप कौन-से चरण बताना चाहते थे? उन्हें स्पष्ट करें।',
     solution: 'नीचे चरण-दर-चरण समाधान देखें।',
@@ -43,7 +43,7 @@ export const tutorCopy: Record<Locale, Copy> = {
   },
   bn: {
     welcome: 'নিজের ভাষায় অনুসন্ধানের ধাপগুলো লিখুন, অথবা একটি ইঙ্গিত চান।',
-    completed: 'আপনার ট্রেস সম্পূর্ণ। এবার বোঝাপড়ার রিপোর্ট দেখুন।',
+    completed: 'আপনার যুক্তিটি সঠিক ছিল—আপনি শুরুর সীমা, প্রতিটি মধ্যবর্তী অবস্থান ও সীমার পরিবর্তন, চূড়ান্ত ফল এবং তুলনার সংখ্যা ঠিকভাবে বলেছেন।',
     redirect: 'এই বারে লিখুন কীভাবে Binary Search লক্ষ্যটি খুঁজে পায়।',
     clarification: 'আগের বার কোন ধাপগুলো বোঝাতে চেয়েছিলেন? একটু স্পষ্ট করে লিখুন।',
     solution: 'নিচে ধাপে ধাপে সমাধান দেখুন।',
@@ -65,7 +65,7 @@ export const tutorCopy: Record<Locale, Copy> = {
   },
   hinglish: {
     welcome: 'Apni language mein search ke steps samjhaao, ya ek hint maango.',
-    completed: 'Aapka trace complete hai. Yeh raha aapki understanding ka summary.',
+    completed: 'Bilkul sahi—tumhari reasoning ne starting bounds, har midpoint aur boundary update, final result aur comparison count ko sahi tarah joda.',
     redirect: 'Is turn mein batao ki Binary Search target ko kaise dhoondhta hai.',
     clarification: 'Pichhle message mein kaun-se steps samjhaana chahte the? Thoda clear karo.',
     solution: 'Neeche step-by-step solution dekho.',

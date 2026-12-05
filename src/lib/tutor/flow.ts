@@ -25,7 +25,7 @@ const directSolution = /^(?:(?:please |(?:can|could|would|will) you (?:please )?
 const offlineNextStep = 'Trace the same exercise again and record the bounds, midpoint, value, and decision in each row.'
 const prefixes = { none: '', start: 'Start here. ', focus: 'Focus on this step. ', revisit: 'Revisit your trace. ' }
 
-export function begin(sessionId: string, owner: string, problemId: ProblemId = officialProblem.id, locale: Locale = 'en'): RunState {
+export function begin(sessionId: string, owner: string, problemId: ProblemId = officialProblem.id, locale: Locale = 'hinglish'): RunState {
   return {
     owner, problemId, locale, seen: [], attempts: [], priorHints: [], disclosed: false,
     session: {

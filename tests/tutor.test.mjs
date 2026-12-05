@@ -92,7 +92,7 @@ function app(tutor = async input => mock(input), store = memoryStore(), env = {}
   }
 }
 
-async function start(api, requestId, problemId = 'binary-search', locale) {
+async function start(api, requestId, problemId = 'binary-search', locale = 'en') {
   const result = await api.call('start', { problemId, ...(locale ? { locale } : {}), ...(requestId ? { requestId } : {}) })
   assert.equal(result.status, 200)
   const { sessionId } = result.body.session
@@ -125,6 +125,18 @@ test('fully correct first attempt completes with demonstrated understanding', as
   const result = await run.answer(correct)
   counters(result, 1, 0, 'summary')
   completed(result, 'Demonstrated Understanding', false)
+  assert.match(result.body.session.messages.at(-1).text, /Your reasoning was correct/u)
+})
+
+test('a run without a selected language defaults to Hinglish', async () => {
+  const api = app()
+  const started = await api.call('start', { problemId: 'binary-search' })
+  assert.equal(started.status, 200)
+  assert.equal(started.body.session.locale, 'hinglish')
+  assert.match(started.body.session.messages[0].text, /Apni language/u)
+  const result = await api.call('message', { sessionId: started.body.session.sessionId, action: 'answer', learnerMessage: correct }, started.cookie)
+  counters(result, 1, 0, 'summary')
+  assert.match(result.body.session.messages.at(-1).text, /Bilkul sahi/u)
 })
 
 test('incorrect first attempt followed by correct work is developing', async () => {
@@ -454,6 +466,8 @@ test('voice transcription is session-bound, multilingual, and does not spend a l
   counters(result, 1, 0, 'summary')
   assert.equal(result.body.session.locale, 'hinglish')
   completed(result, 'Demonstrated Understanding', false)
+  assert.equal(result.body.session.messages.find(message => message.role === 'learner').text, transcript.body.transcript)
+  assert.match(result.body.session.messages.at(-1).text, /Bilkul sahi/u)
 })
 
 test('transcription failure and rejected microphone requests preserve the learner turn', async () => {

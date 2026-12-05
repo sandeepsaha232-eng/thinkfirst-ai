@@ -14,6 +14,7 @@ import Atmosphere from './atmosphere'
 import TraceBuilder from './trace-builder'
 import { post, SessionError, type Pointers, type Session, type Step } from './session'
 import VoiceAnswer, { type VoiceSignal } from './voice-answer'
+import NovaGreeting, { novaGreetings } from './nova-greeting'
 
 const glass = 'rounded-3xl border border-white/10 bg-[linear-gradient(145deg,#171e31f5,#0d1322f5)] shadow-[0_18px_60px_#0005]'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 px-3.5 text-sm font-medium text-[#e1e7f2] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:text-[#a4adbf] disabled:hover:bg-transparent'
@@ -25,6 +26,22 @@ function Card({ title, icon, children }: { title: string; icon: ReactNode; child
     <h2 className="mb-4 flex items-center gap-2.5 text-base font-semibold">{icon}{title}</h2>
     {children}
   </section>
+}
+
+function MotionControl({ reduced, off, paused, locked, interactive, motionReady, onToggle }: {
+  reduced: boolean | null
+  off: boolean
+  paused: boolean
+  locked: boolean
+  interactive: boolean
+  motionReady: boolean
+  onToggle: () => void
+}) {
+  const status = reduced ? 'Reduced motion is on' : locked ? 'Motion temporarily paused' : off ? 'Resume motion' : 'Pause motion'
+  return <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#9bc5ff]/25 bg-[linear-gradient(145deg,#172744,#0b1221)] px-3 text-[#d9e7fa] shadow-[0_6px_24px_#0005] transition hover:border-[#b6d3ff]/55 hover:bg-[#1b2d4b] disabled:cursor-not-allowed disabled:opacity-75 motion-reduce:transition-none" disabled={!interactive || !motionReady || reduced !== false || locked} aria-label={status} aria-pressed={off} onClick={onToggle}>
+    <span className={`grid size-7 place-items-center rounded-full ${off ? 'bg-[#23344f] text-[#a8cfff]' : 'bg-[#ffb47c] text-[#24170f]'}`}>{off ? <Play size={14} fill="currentColor" aria-hidden="true"/> : <Pause size={14} fill="currentColor" aria-hidden="true"/>}</span>
+    <span className="hidden text-xs font-semibold sm:inline">{reduced ? 'Reduced' : off ? 'Paused' : 'Motion on'}</span>
+  </button>
 }
 
 function ArrayView({ pointers, values }: { pointers?: Pointers; values: readonly number[] }) {
@@ -84,7 +101,9 @@ function Replay({ steps, values, conclusion, onPlay }: {
 export default function ThinkFirst({ arena }: { arena: boolean }) {
   const reduced = useReducedMotion()
   const [interactive, setInteractive] = useState(false)
+  const [motionReady, setMotionReady] = useState(false)
   const [workspace, setWorkspace] = useState(false)
+  const [compactNav, setCompactNav] = useState(false)
   const [paused, setPaused] = useState(false)
   const [menu, setMenu] = useState(false)
   const [focus, setFocus] = useState(false)
@@ -93,8 +112,8 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   const [typing, setTyping] = useState(false)
   const [replaying, setReplaying] = useState(false)
   const [problemId, setProblemId] = useState<ProblemId>('binary-search')
-  const [locale, setLocale] = useState<Locale>('en')
-  const [voiceLocale, setVoiceLocale] = useState<Locale>('en')
+  const [locale, setLocale] = useState<Locale>('hinglish')
+  const [voiceLocale, setVoiceLocale] = useState<Locale>('hinglish')
   const [inputMode, setInputMode] = useState<'type' | 'voice'>('type')
   const [voiceSignal, setVoiceSignal] = useState<VoiceSignal | null>(null)
   const [microphoneAmplitude, setMicrophoneAmplitude] = useState(0)
@@ -109,6 +128,8 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   const [speechRate, setSpeechRate] = useState(1)
   const [autoRead, setAutoRead] = useState(false)
   const [speechPaused, setSpeechPaused] = useState(false)
+  const reasoningInput = useRef<HTMLTextAreaElement>(null)
+  const reasoningScrollTimer = useRef<number | undefined>(undefined)
   const failed = useRef<{ endpoint: 'start' | 'message' | 'solution'; learnerMessage: string; selected: ProblemId; language: Locale } | null>(null)
   const navigationTarget = useRef<string | null>(null)
   const problem = findProblem(problemId) ?? officialProblem
@@ -123,14 +144,28 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   const retry = useRef<{ signature: string; id: string } | null>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const focusHeading = useRef((node: HTMLHeadingElement | null) => node?.focus({ preventScroll: true })).current
-  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => () => {
+    request.current?.abort()
+    if (reasoningScrollTimer.current !== undefined) window.clearTimeout(reasoningScrollTimer.current)
+  }, [])
   useEffect(() => {
     if (workspace || !navigationTarget.current) return
     const id = navigationTarget.current
     navigationTarget.current = null
-    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' }))
     return () => cancelAnimationFrame(frame)
-  }, [workspace])
+  }, [workspace, reduced])
+  useEffect(() => {
+    let previous = window.scrollY
+    const onScroll = () => {
+      const current = window.scrollY
+      if (Math.abs(current - previous) > 4) setCompactNav(current > previous && current > 72)
+      if (current <= 24) setCompactNav(false)
+      previous = current
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   useEffect(() => {
     if (!workspace || !challenge.current || !('IntersectionObserver' in window)) return
     const observer = new IntersectionObserver(([entry]) => setChallengeVisible(entry.isIntersecting), { rootMargin: '-118px 0px 0px' })
@@ -142,6 +177,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   }, [session])
   useEffect(() => {
     setInteractive(true)
+    setMotionReady(true)
     const changed = () => setVisible(!document.hidden)
     const readVoices = () => setSpeechVoices(window.speechSynthesis.getVoices())
     changed()
@@ -237,9 +273,18 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
 
   function navigate(id: string) {
     setMenu(false)
-    if (!workspace || id === 'insights' && session?.assessment) return
-    navigationTarget.current = id
-    setWorkspace(false)
+    if (id === 'insights' && session?.assessment) {
+      document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' })
+      window.history.replaceState(null, '', `#${id}`)
+      return
+    }
+    window.history.replaceState(null, '', `#${id}`)
+    if (workspace) {
+      navigationTarget.current = id
+      setWorkspace(false)
+      return
+    }
+    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' })
   }
 
   function speak(id: string, words: string, responseLocale = session?.locale ?? locale) {
@@ -287,6 +332,20 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     event.preventDefault()
     if (session?.allowed.answer) void run('message', reasoning, problemId, inputMode === 'voice' ? voiceLocale : (session.locale ?? locale))
   }
+  function focusReasoning() {
+    setTyping(true)
+    if (!window.matchMedia('(max-width: 767px)').matches) return
+    if (reasoningScrollTimer.current !== undefined) window.clearTimeout(reasoningScrollTimer.current)
+    reasoningScrollTimer.current = window.setTimeout(() => {
+      reasoningInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      reasoningScrollTimer.current = undefined
+    }, 320)
+  }
+  function blurReasoning() {
+    setTyping(false)
+    if (reasoningScrollTimer.current !== undefined) window.clearTimeout(reasoningScrollTimer.current)
+    reasoningScrollTimer.current = undefined
+  }
   function submitShortcut() {
     if (session?.allowed.answer) void run('message', reasoning, problemId, inputMode === 'voice' ? voiceLocale : (session.locale ?? locale))
   }
@@ -310,7 +369,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     setReasoning(draft)
     return true
   }
-  const motionOff = !!reduced || paused || focus || !visible
+  const motionOff = !motionReady || reduced !== false || paused || focus || !visible
   const novaState: NovaState = error ? 'offline' : pending ? 'evaluating' : speaking ? 'speaking' : voiceSignal
     ? ({ 'permission-requested': 'permission-requested', 'mic-listening': 'mic-listening', 'learner-speaking': 'learner-speaking', 'audio-stopped': 'audio-stopped', transcribing: 'transcribing', 'transcript-ready': 'transcript-ready', error: 'offline' } as const)[voiceSignal]
     : replaying ? 'solution' : typing ? 'listening' :
@@ -321,18 +380,18 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
 
   return <div data-motion={motionOff ? 'off' : 'on'} data-contrast={contrast ? 'high' : undefined} className="tf-product relative isolate min-h-dvh bg-[radial-gradient(ellipse_at_75%_10%,#1c284d,transparent_46%),radial-gradient(ellipse_at_4%_87%,#2e1b28,transparent_52%),linear-gradient(#080b14,#0c1121)] font-sans text-[#f1f4fa] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-4 [&_:focus-visible]:outline-[#8ebcff]">
     <Atmosphere active={!motionOff} quiet={workspace} />
-    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b1020]/85 backdrop-blur-xl">
-      <div className="mx-auto flex min-h-[66px] max-w-[1460px] items-center justify-between gap-3 px-4 sm:px-7">
-        <a href="#home" onClick={() => navigate('home')} className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"><OrbitMark className="size-9 text-[#86baff]"/> <span>ThinkFirst <span className="text-[#ffb57e]">AI</span></span></a>
-        <nav aria-label="Main navigation" className="hidden items-center gap-4 xl:flex">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={() => navigate(id)} className="text-sm text-[#c2cfe4] hover:text-white">{label}</a>)}</nav>
+    <header data-collapsed={compactNav || undefined} className={`sticky top-0 z-30 border-b border-white/10 backdrop-blur-xl transition-colors duration-300 ${compactNav ? 'bg-[#090e1b]/95 shadow-[0_8px_30px_#0005]' : 'bg-[#0b1020]/85'}`}>
+      <div className={`mx-auto flex max-w-[1460px] items-center justify-between gap-3 px-4 transition-[min-height] duration-300 sm:px-7 ${compactNav ? 'min-h-[54px]' : 'min-h-[66px]'}`}>
+        <a href="#home" aria-label="ThinkFirst AI home" onClick={event => { event.preventDefault(); navigate('home') }} className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"><OrbitMark className={`text-[#86baff] transition-[width,height] duration-300 ${compactNav ? 'size-7' : 'size-9'}`}/> <span className={compactNav ? 'hidden sm:inline' : ''}>ThinkFirst <span className="text-[#ffb57e]">AI</span></span></a>
+        <nav aria-label="Main navigation" className={`hidden items-center transition-[gap] duration-300 xl:flex ${compactNav ? 'gap-3' : 'gap-4'}`}>{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={event => { event.preventDefault(); navigate(id) }} className="text-sm text-[#c2cfe4] hover:text-white">{label}</a>)}</nav>
         <div className="flex items-center gap-2">
-          {!workspace && !reduced && <button type="button" className={secondary + ' px-2.5'} disabled={!interactive} aria-label={paused ? 'Resume motion' : 'Pause motion'} aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? <Play size={16}/> : <Pause size={16}/>}</button>}
-          {!workspace && <button type="button" disabled={!interactive} className={startButton + ' hidden min-h-10 sm:inline-flex'} onClick={() => start('binary-search')}>Start Learning</button>}
+          <MotionControl reduced={reduced} off={motionOff} paused={paused} locked={focus || !visible} interactive={interactive} motionReady={motionReady} onToggle={() => setPaused(!paused)}/>
+          {!workspace && !compactNav && <button type="button" disabled={!interactive} className={startButton + ' hidden min-h-10 sm:inline-flex'} onClick={() => start('binary-search')}>Start Learning</button>}
           {workspace && <button type="button" className={secondary} disabled={!!pending} onClick={() => start(problemId)}>Start New Run</button>}
           <button type="button" className={secondary + ' xl:hidden'} aria-label="Navigation menu" disabled={!interactive} aria-expanded={menu} aria-controls="tf-mobile-nav" onClick={() => setMenu(!menu)}><Menu size={18}/></button>
         </div>
       </div>
-      {menu && <nav id="tf-mobile-nav" aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 border-t border-white/10 px-4 py-4 xl:hidden">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={() => navigate(id)} className="rounded-lg p-2 text-sm hover:bg-white/10">{label}</a>)}<button type="button" className={startButton + ' min-h-10'} onClick={() => start('binary-search')}>Start Learning</button></nav>}
+      {menu && <nav id="tf-mobile-nav" aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 border-t border-white/10 px-4 py-4 xl:hidden">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={event => { event.preventDefault(); navigate(id) }} className="rounded-lg p-2 text-sm hover:bg-white/10">{label}</a>)}<button type="button" className={startButton + ' min-h-10'} onClick={() => start('binary-search')}>Start Learning</button></nav>}
       {workspace && !challengeVisible && <div className="border-t border-[#92b9f2]/15 bg-[#10192b]/95 px-4 py-2 text-xs text-[#d4e3fa]">
         <div className="mx-auto flex max-w-[1260px] flex-wrap items-center gap-x-4 gap-y-1">
           <strong className="text-[#ffc291]">Target {problem.target}</strong>
@@ -341,14 +400,13 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
       </div>}
     </header>
     <AnimatePresence>
-    {!workspace ? <ProductHome key="home" active={!motionOff} arena={arena} interactive={interactive} onStart={start}/> :
-    <motion.main key="workspace" initial={motionOff ? false : {opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:motionOff ? 0 : .24}} className="mx-auto max-w-[1320px] px-4 py-8 sm:px-8 sm:py-12">
+    {!workspace ? <ProductHome key="home" active={!motionOff} arena={arena} interactive={interactive} onStart={start} speechSupported={speechSupported} speechNotice={speechNotice} welcomeSpeaking={speaking === 'nova-welcome'} welcomePaused={speechPaused} onWelcome={() => { const language = session?.locale ?? locale; speak('nova-welcome', novaGreetings[language], language) }} locale={session?.locale ?? locale}/> :
+    <motion.main key="workspace" initial={motionOff ? false : {opacity:0,y:14,scale:.99}} animate={{opacity:1,y:0,scale:1}} transition={{duration:motionOff ? 0 : .34,ease:[.22,.75,.25,1]}} className="mx-auto max-w-[1320px] px-4 py-8 sm:px-8 sm:py-12">
       <div className="mb-7">
         <p className="mb-2 text-sm text-[#a8c3ea]">Reasoning Laboratory</p>
         <h1 ref={focusHeading} tabIndex={-1} className="text-4xl font-semibold tracking-[-.05em] sm:text-5xl">{problem.id === 'binary-search' ? 'Binary Search' : problem.title}</h1>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button className={secondary} type="button" aria-pressed={focus} onClick={() => setFocus(!focus)}>Focus mode</button>
-          {!reduced && <button className={secondary} type="button" aria-pressed={motionOff} disabled={focus || !visible} onClick={() => setPaused(!paused)}>{motionOff ? <Play size={14}/> : <Pause size={14}/>} {focus ? 'Motion paused in Focus mode' : motionOff ? 'Resume motion' : 'Pause motion'}</button>}
           <button className={secondary} type="button" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>High contrast</button>
           <label className={muted}>Tutor language <select aria-label="Tutor language (starts a new run)" className="ml-1 rounded-lg border border-white/20 bg-[#121b2e] p-2" disabled={!!pending} value={locale} onChange={event => start(problemId, event.target.value as Locale)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option><option value="hinglish">Hinglish</option></select></label>
         </div>
@@ -375,7 +433,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
             </div>
             <ArrayView values={problem.values}/>
             <details className={`${muted} mt-4`}>
-              <summary className="cursor-pointer font-semibold text-[#e1e7f2]">Binary Search concept notes</summary>
+              <summary className="cursor-pointer font-semibold text-[#e1e7f2]">Question Guide · Binary Search concept notes</summary>
               <p className="mt-2">Binary Search works on an ascending sorted array. Set low and high to the first and last indices. While low is at most high, calculate mid as the floor of (low + high) / 2.</p>
               <p className="mt-2">Compare the element at mid to the target. If they match, return mid. If the element is smaller, move low to mid + 1. If it is bigger, move high to mid − 1. If low passes high, the target is absent.</p>
               <p className="mt-2">Indexing starts at zero. Each comparison eliminates approximately half the remaining search space. The iterative method uses O(log n) time and O(1) extra space. This exercise uses distinct values.</p>
@@ -399,8 +457,9 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
                   setMicrophoneAmplitude(Math.round(amplitude * 100) / 100)
                 }}
               />}
-              <label htmlFor="reasoning" className={`${muted} mb-2 block`}>Include the starting bounds, each midpoint index and value, boundary changes, the final index, and the inspection count.</label>
-              <textarea id="reasoning" rows={4} maxLength={2000} disabled={!ready || !allowAnswer} aria-describedby="reasoning-privacy" value={reasoning} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChange={event => setReasoning(event.target.value)} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && ready) { event.preventDefault(); submitShortcut() } }} placeholder={inputMode === 'voice' ? 'Review and edit your transcript here…' : 'Describe your search strategy…'} className="mt-4 w-full resize-y rounded-lg border border-white/15 bg-[#090c15] p-3 text-base placeholder:text-[#aeb8cc] disabled:cursor-not-allowed" />
+              <label htmlFor="reasoning" className={`${muted} mb-2 block font-semibold text-[#e2ebfa]`}>Describe your reasoning</label>
+              <p id="reasoning-hint" className={`${muted} mb-2`}>Include the starting bounds, each midpoint index and value, boundary changes, the final index, and the inspection count.</p>
+              <textarea ref={reasoningInput} id="reasoning" rows={5} maxLength={2000} disabled={!ready || !allowAnswer} aria-describedby="reasoning-hint reasoning-privacy" value={reasoning} onFocus={focusReasoning} onBlur={blurReasoning} onChange={event => setReasoning(event.target.value)} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && ready) { event.preventDefault(); submitShortcut() } }} placeholder={inputMode === 'voice' ? 'Review and edit your transcript here…' : 'Describe your search strategy…'} className="tf-reasoning-input mt-2 min-h-32 w-full resize-y rounded-xl border border-white/15 bg-[#090c15] p-3 text-base leading-relaxed placeholder:text-[#aeb8cc] disabled:cursor-not-allowed" />
               <p id="reasoning-privacy" className={`${muted} mt-1`}>{inputMode === 'voice' ? 'Review and edit the transcript before submitting. Recording and transcription do not use learner turns.' : 'Share only your reasoning. Ctrl or ⌘ + Enter submits.'}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button className={primary} disabled={!allowAnswer || !!pending || !reasoning.trim()} type="submit">Submit My Reasoning <ArrowRight size={16}/></button>
@@ -418,6 +477,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
           </Card>
           <Card title="NOVA" icon={<Sparkles size={18} className="text-[#8ebcff]"/>}>
             {!focus && <Nova state={novaState} amplitude={microphoneAmplitude} className="mx-auto -mt-6 h-40 w-full"/>}
+            <NovaGreeting locale={session?.locale ?? locale} className="mb-3" speechSupported={speechSupported} speaking={speaking === 'nova-welcome'} paused={speechPaused} notice={speechNotice} onSpeak={() => { const language = session?.locale ?? locale; speak('nova-welcome', novaGreetings[language], language) }}/>
             {speechNotice && <p role="status" className={muted}>{speechNotice}</p>}
             {speechSupported && <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
               <label className={muted}>Voice <select aria-label="NOVA response voice" className="ml-1 rounded border border-white/20 bg-[#121b2e] p-1.5" value={selectedVoice} onChange={event => setSelectedVoice(event.target.value)}>
