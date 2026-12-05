@@ -1,0 +1,29 @@
+name: Bootstrap Kokonut registry
+on:
+  push:
+    branches: [kokonut-registry-bootstrap]
+    paths: ['.github/workflows/kokonut-bootstrap.yml']
+permissions:
+  contents: write
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Install official registry components
+        run: |
+          pnpm dlx shadcn@4.24.1 add https://kokonutui.com/r/utils.json --yes
+          pnpm dlx shadcn@4.24.1 add @kokonutui/bento-grid @kokonutui/card-flip @kokonutui/ai-text-loading @kokonutui/attract-button @kokonutui/liquid-glass-card --yes
+          pnpm typecheck
+          git status --short
+      - name: Keep the reviewed import baseline available
+        run: |
+          git add components.json package.json pnpm-lock.yaml src/components src/lib/utils.ts
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Import official Kokonut free registry components'
+          git push
