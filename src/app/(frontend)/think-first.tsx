@@ -79,6 +79,7 @@ function Replay({ steps, values, conclusion, onPlay }: {
 
 export default function ThinkFirst({ arena }: { arena: boolean }) {
   const reduced = useReducedMotion()
+  const [interactive, setInteractive] = useState(false)
   const [workspace, setWorkspace] = useState(false)
   const [paused, setPaused] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -126,6 +127,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
   }, [session])
   useEffect(() => {
+    setInteractive(true)
     const changed = () => setVisible(!document.hidden)
     changed()
     setSpeechSupported('speechSynthesis' in window)
@@ -259,10 +261,10 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
         <a href="#home" onClick={() => navigate('home')} className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"><OrbitMark className="size-9 text-[#86baff]"/> <span>ThinkFirst <span className="text-[#ffb57e]">AI</span></span></a>
         <nav aria-label="Main navigation" className="hidden items-center gap-4 xl:flex">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={() => navigate(id)} className="text-sm text-[#c2cfe4] hover:text-white">{label}</a>)}</nav>
         <div className="flex items-center gap-2">
-          {!workspace && !reduced && <button type="button" className={secondary + ' px-2.5'} aria-label={paused ? 'Resume motion' : 'Pause motion'} aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? <Play size={16}/> : <Pause size={16}/>}</button>}
-          {!workspace && <button type="button" className={startButton + ' hidden min-h-10 sm:inline-flex'} onClick={() => start('binary-search')}>Start Learning</button>}
+          {!workspace && !reduced && <button type="button" className={secondary + ' px-2.5'} disabled={!interactive} aria-label={paused ? 'Resume motion' : 'Pause motion'} aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? <Play size={16}/> : <Pause size={16}/>}</button>}
+          {!workspace && <button type="button" disabled={!interactive} className={startButton + ' hidden min-h-10 sm:inline-flex'} onClick={() => start('binary-search')}>Start Learning</button>}
           {workspace && <button type="button" className={secondary} disabled={!!pending} onClick={() => start(problemId)}>Start New Run</button>}
-          <button type="button" className={secondary + ' xl:hidden'} aria-label="Navigation menu" aria-expanded={menu} aria-controls="tf-mobile-nav" onClick={() => setMenu(!menu)}><Menu size={18}/></button>
+          <button type="button" className={secondary + ' xl:hidden'} aria-label="Navigation menu" disabled={!interactive} aria-expanded={menu} aria-controls="tf-mobile-nav" onClick={() => setMenu(!menu)}><Menu size={18}/></button>
         </div>
       </div>
       {menu && <nav id="tf-mobile-nav" aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 border-t border-white/10 px-4 py-4 xl:hidden">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={() => navigate(id)} className="rounded-lg p-2 text-sm hover:bg-white/10">{label}</a>)}<button type="button" className={startButton + ' min-h-10'} onClick={() => start('binary-search')}>Start Learning</button></nav>}
@@ -274,7 +276,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
       </div>}
     </header>
     <AnimatePresence>
-    {!workspace ? <ProductHome key="home" active={!motionOff} arena={arena} onStart={start}/> :
+    {!workspace ? <ProductHome key="home" active={!motionOff} arena={arena} interactive={interactive} onStart={start}/> :
     <motion.main key="workspace" initial={motionOff ? false : {opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:motionOff ? 0 : .24}} className="mx-auto max-w-[1320px] px-4 py-8 sm:px-8 sm:py-12">
       <div className="mb-7">
         <p className="mb-2 text-sm text-[#a8c3ea]">Reasoning Laboratory</p>

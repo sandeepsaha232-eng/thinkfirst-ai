@@ -11,7 +11,7 @@ const eyebrow = 'mb-4 text-xs font-semibold uppercase tracking-[.21em] text-[#95
 const title = 'text-balance text-4xl leading-[1.02] font-semibold tracking-[-.055em] sm:text-6xl'
 const body = 'max-w-xl text-base leading-relaxed text-[#bbc9df] sm:text-lg'
 const panel = 'rounded-3xl border border-[#91bafd]/20 bg-[linear-gradient(145deg,#192840b3,#0d1729db)] p-6 sm:p-8'
-export const startButton = 'tf-glint inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-[#ffae76] px-5 text-sm font-semibold text-[#161221] transition hover:-translate-y-0.5 hover:bg-[#ffc096]'
+export const startButton = 'tf-glint inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-[#ffae76] px-5 text-sm font-semibold text-[#161221] transition hover:-translate-y-0.5 hover:bg-[#ffc096] disabled:cursor-wait disabled:opacity-60'
 const ghost = 'inline-flex min-h-12 items-center gap-3 rounded-xl border border-white/20 px-5 text-sm font-semibold text-[#e4edff] transition hover:bg-white/10'
 
 export const destinations = [
@@ -46,8 +46,9 @@ function moveLight(event: PointerEvent<HTMLElement>) {
   event.currentTarget.style.setProperty('--tf-light-y', ((event.clientY - bounds.top) / bounds.height * 100) + '%')
 }
 
-export default function ProductHome({ active, arena, onStart }: { active: boolean; arena: boolean; onStart: (id: ProblemId) => void }) {
+export default function ProductHome({ active, arena, interactive, onStart }: { active: boolean; arena: boolean; interactive: boolean; onStart: (id: ProblemId) => void }) {
   return <main id="home" className="scroll-mt-24">
+    <noscript><p className="mx-auto max-w-[1320px] px-5 py-3 text-sm text-[#bbc9df]">Enable JavaScript to start tutoring. You can still <a className="underline" href="/technical-showcase">read about the architecture</a>.</p></noscript>
     <section onPointerMove={active ? moveLight : undefined} className="tf-hero relative isolate overflow-hidden border-b border-[#86b5ff]/15">
       <Atmosphere active={active}/>
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_77%_37%,#234674a8,transparent_54%),radial-gradient(ellipse_at_91%_100%,#b251444d,transparent_50%)]"/>
@@ -57,7 +58,7 @@ export default function ProductHome({ active, arena, onStart }: { active: boolea
           <p className={eyebrow}>The universe of understanding</p>
           <h1 className="max-w-[13ch] text-[clamp(2.95rem,7.5vw,6.9rem)] leading-[.96] font-semibold tracking-[-.073em] text-[#f0f5ff]">Don’t memorise algorithms. <span className="block text-[#ffb57e]">Learn to think.</span></h1>
           <p className={`${body} mt-6`}>Meet NOVA, your AI learning companion that guides your reasoning instead of simply revealing answers.</p>
-          <div className="mt-8 flex flex-wrap gap-3"><button className={startButton} onClick={() => onStart('binary-search')}>Start Learning <ArrowRight size={17}/></button><a className={ghost} href="#how-it-works">Explore the Experience <ArrowDownRight size={17}/></a></div>
+          <div className="mt-8 flex flex-wrap gap-3"><button className={startButton} disabled={!interactive} onClick={() => onStart('binary-search')}>Start Learning <ArrowRight size={17}/></button><a className={ghost} href="#how-it-works">Explore the Experience <ArrowDownRight size={17}/></a></div>
         </div>
         <div className="tf-hero-companion relative mx-auto w-[min(81vw,465px)] lg:w-full">
           <div className="absolute inset-[15%] -z-10 rounded-full bg-[#3c7cb8]/25 blur-[65px]"/>
@@ -78,7 +79,7 @@ export default function ProductHome({ active, arena, onStart }: { active: boolea
     <section id="nova" className="border-y border-white/10 bg-[radial-gradient(ellipse_at_26%_48%,#213e68,transparent_55%)]">
       <div className={`${section} grid items-center gap-4 md:grid-cols-2`}>
         <Nova state="listening" className="mx-auto w-full max-w-[440px]"/>
-        <Reveal active={active}><p className={eyebrow}>Your learning companion</p><h2 className={title}>Meet NOVA.</h2><p className={`${body} mt-5`}>NOVA works from the reasoning you choose to share. Its expressions follow what’s happening in the run, from reviewing an attempt to presenting a completed report.</p><button className={`${startButton} mt-7`} onClick={() => onStart('binary-search')}>Learn with NOVA <ArrowRight size={16}/></button></Reveal>
+        <Reveal active={active}><p className={eyebrow}>Your learning companion</p><h2 className={title}>Meet NOVA.</h2><p className={`${body} mt-5`}>NOVA works from the reasoning you choose to share. Its expressions follow what’s happening in the run, from reviewing an attempt to presenting a completed report.</p><button className={`${startButton} mt-7`} disabled={!interactive} onClick={() => onStart('binary-search')}>Learn with NOVA <ArrowRight size={16}/></button></Reveal>
       </div>
     </section>
     <section className={section}>
@@ -102,18 +103,18 @@ export default function ProductHome({ active, arena, onStart }: { active: boolea
         ))}
       </div>
     </section>
-    <section id="challenge" className={`${section} pt-0 sm:pt-0`}><div className={`${panel} relative overflow-hidden border-[#e7aa82]/35`}><Crosshair className="absolute top-5 right-5 text-[#edac7d]" size={25}/><p className={eyebrow}>Official challenge</p><h2 className={title}>Binary Search</h2><p className={`${body} mt-4`}>Explain how Binary Search finds the target in the official Concept Card exercise, with up to three learner turns.</p><button className={`${startButton} mt-7`} onClick={() => onStart('binary-search')}>Enter the official challenge <ArrowRight size={17}/></button></div></section>
+    <section id="challenge" className={`${section} pt-0 sm:pt-0`}><div className={`${panel} relative overflow-hidden border-[#e7aa82]/35`}><Crosshair className="absolute top-5 right-5 text-[#edac7d]" size={25}/><p className={eyebrow}>Official challenge</p><h2 className={title}>Binary Search</h2><p className={`${body} mt-4`}>Explain how Binary Search finds the target in the official Concept Card exercise, with up to three learner turns.</p><button className={`${startButton} mt-7`} disabled={!interactive} onClick={() => onStart('binary-search')}>Enter the official challenge <ArrowRight size={17}/></button></div></section>
     <section id="practice" className={`${section} border-t border-white/10`}>
       <p className={eyebrow}>Explore the edge cases</p><h2 className={title}>Practice Arena</h2>
       <p className={`${body} mt-4`}>{arena ? 'Choose a Binary Search extension. Each exercise starts a separate run.' : 'The official Binary Search challenge is available. Additional exercises are disabled for this deployment.'}</p>
-      {arena && <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{practiceProblems.map(problem => <button key={problem.id} onClick={() => onStart(problem.id)} className={`${panel} flex items-center justify-between gap-3 text-left transition hover:border-[#a3c6ff]/60 hover:bg-[#1b2c48]`}><span><span className="block font-semibold">{problem.title}</span><span className="mt-1 block text-sm text-[#bbc9df]">{problem.description}</span></span><ArrowRight size={16} className="shrink-0 text-[#ffb57e]"/></button>)}</div>}
+      {arena && <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{practiceProblems.map(problem => <button key={problem.id} disabled={!interactive} onClick={() => onStart(problem.id)} className={`${panel} flex items-center justify-between gap-3 text-left transition hover:border-[#a3c6ff]/60 hover:bg-[#1b2c48]`}><span><span className="block font-semibold">{problem.title}</span><span className="mt-1 block text-sm text-[#bbc9df]">{problem.description}</span></span><ArrowRight size={16} className="shrink-0 text-[#ffb57e]"/></button>)}</div>}
     </section>
     <section id="insights" className={`${section} pt-0 sm:pt-0`}><div className={panel}><Telescope className="mb-4 text-[#ffb57e]"/><h2 className={title}>Learning Insights</h2><p className={`${body} mt-4`}>Complete a run to see your understanding label, reasoning checkpoints, and one suggested next step. Your report is based on that run.</p></div></section>
     <section id="about" className={`${section} border-t border-white/10`}>
       <div className="grid gap-10 lg:grid-cols-2"><div><p className={eyebrow}>About ThinkFirst</p><h2 className={title}>Guidance with boundaries.</h2><p className={`${body} mt-5`}>The Concept Card grounds evaluation. The server enforces the turn and hint limits, approves when the trace can be revealed, and labels rule-based replies during temporary provider outages.</p><p className="mt-4 text-sm leading-relaxed text-[#b9c9e1]">Runs are anonymous and expire after 30 minutes. Keep personal information out of your reasoning.</p></div>
       <div><h3 className="mb-4 text-2xl font-semibold">Frequently asked questions</h3><div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-[#111c31]">{faqs.map(([q,a]) => <details className="group px-4 py-3" key={q}><summary className="cursor-pointer py-1 text-sm font-semibold text-[#e0edff]">{q}</summary><p className="mt-2 pb-1 text-sm leading-relaxed text-[#becde6]">{a}</p></details>)}</div></div></div>
     </section>
-    <section className="border-y border-white/10 bg-[radial-gradient(ellipse_at_50%_0%,#364772,transparent_65%),linear-gradient(145deg,#14172e,#37202d)] text-center"><div className={section}><OrbitMark className="mx-auto mb-5 size-16 text-[#91bcff]"/><h2 className={title}>Your next breakthrough starts with a question.</h2><button className={`${startButton} mt-8`} onClick={() => onStart('binary-search')}>Begin Your Learning Journey <ArrowRight size={17}/></button></div></section>
+    <section className="border-y border-white/10 bg-[radial-gradient(ellipse_at_50%_0%,#364772,transparent_65%),linear-gradient(145deg,#14172e,#37202d)] text-center"><div className={section}><OrbitMark className="mx-auto mb-5 size-16 text-[#91bcff]"/><h2 className={title}>Your next breakthrough starts with a question.</h2><button className={`${startButton} mt-8`} disabled={!interactive} onClick={() => onStart('binary-search')}>Begin Your Learning Journey <ArrowRight size={17}/></button></div></section>
     <footer className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-8 text-sm text-[#bbc9df] sm:px-8 lg:px-14"><a href="#home" className="flex items-center gap-2 font-semibold text-[#e9f3ff]"><OrbitMark className="size-7 text-[#91bcff]"/> ThinkFirst AI</a><div className="flex flex-wrap gap-5"><a href="#challenge">Challenge</a><a href="#practice">Practice Arena</a><a href="#about">Privacy and philosophy</a><a href="/technical-showcase">Technical Showcase</a><a href="https://github.com/sandeepsaha232-eng/thinkfirst-ai">GitHub</a></div></footer>
   </main>
 }
