@@ -1,3 +1,5 @@
+import { isGeminiApiKey } from './gemini-key.ts'
+
 export type TranscriptionOverride = 'auto' | 'en' | 'hi' | 'bn' | 'hinglish'
 export type Transcription = {
   transcript: string
@@ -56,7 +58,7 @@ export function geminiTranscriber(fetcher: typeof fetch = fetch, env: NodeJS.Pro
   return async (audio, language) => {
     const key = env.GEMINI_API_KEY?.trim()
     const model = env.GEMINI_MODEL?.trim() || defaultModel
-    if (!key || !/^[A-Za-z0-9_-]+$/u.test(key) || !/^gemini-[a-z0-9.-]+$/u.test(model)) {
+    if (!isGeminiApiKey(key) || !/^gemini-[a-z0-9.-]+$/u.test(model)) {
       throw new TranscriptionFailure('configuration', 'missing')
     }
 

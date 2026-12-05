@@ -12,7 +12,7 @@ ThinkFirst AI teaches the reasoning behind Binary Search. Learners explain what 
 
 The official run uses the original Concept Card and its exact array and target. The server enforces at most three turns, two progressive hints and one neutral clarification. If clarification is used, the run has at most one hint. Empty, off-topic and instruction-override messages spend a turn without spending a hint. An explicit solution request and an unsuccessful final turn authorize the worked trace. The completed run shows an official understanding label and one next step.
 
-The [requirement matrix](EVALUATION.md) records verification separately for each requirement. **Production Gemini grading is blocked at configuration validation.** Mock-provider results establish application behaviour under defined model outputs.
+The [requirement matrix](EVALUATION.md) records verification separately for each requirement. The previous Gemini configuration failure was caused by rejecting Google’s newer `AQ.` API-key format before requests reached Gemini. Source now accepts both that format and legacy keys. Live local tutor grading and generated-English-audio transcription both passed after the fix; production still needs this change deployed.
 
 ## Unique product differentiators
 
@@ -66,8 +66,8 @@ Keys are read server-side. The API validates same-origin browser requests, paylo
 | Check | Evidence |
 | --- | --- |
 | Application policy, mocked model and security | Build-produced counts appear in the [manifest](https://thinkfirst-ai-coral.vercel.app/evaluation.json). Run locally with `pnpm test`. |
-| Real Gemini | Separate `pnpm test:gemini` check. The last production browser submission failed configuration validation, and a passing live result has yet to be recorded. |
-| Voice provider | `pnpm test` mocks audio and provider replies. Genuine microphone recordings and live Google transcription in the four learner languages have not been independently tested. |
+| Real Gemini | `node --env-file=.env --test tests/gemini.live.mjs` exercises the configured live tutor with complete and partial traces. Live complete-trace grading passed after the key-format fix. |
+| Voice provider | `pnpm test` mocks audio and provider replies. A generated English speech sample passed live transcription; physical microphone recordings and live speech in Hindi, Bengali, and Hinglish still need device testing. |
 | Browser smoke | `node scripts/browser-smoke.mjs` checks routes, desktop and mobile flows, scroll-aware navigation, card interaction, motion controls, and reduced-motion behavior. |
 | Browser and CI | [GitHub Actions](https://github.com/sandeepsaha232-eng/thinkfirst-ai/actions) is the source for workflow results. The [evaluation matrix](EVALUATION.md) records hands-on checks and local limitations. |
 
@@ -82,7 +82,7 @@ Automated voice coverage uses mocked audio and Gemini responses. To verify the c
 5. Deny microphone access, record silence, and simulate an unavailable transcription service. Confirm each failure leaves the typed answer usable and does not consume a learner turn. Check the transcription endpoint’s rate limit separately by making more than six requests within 15 minutes; it should return `429` without changing the learner run.
 6. Repeat at a narrow mobile viewport. The recorder controls and transcript editor should remain reachable without horizontal scrolling.
 
-Current local verification does not include genuine speech samples: this shell has no Gemini or Upstash production configuration, so the learning run and live transcription cannot be exercised here. Browser microphone access and speech in all four languages still need the manual check above.
+The live local checks use the configured server-side Gemini key; they do not expose it to the browser. A generated English speech sample passed transcription, but physical microphone capture and speech in all four languages still need the manual check above. Deploy this source fix before testing the hosted site again.
 
 ## Safe GitHub sync and push plan
 

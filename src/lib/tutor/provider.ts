@@ -3,6 +3,7 @@ import { checkpoints, gaps, type Gap } from './card.ts'
 import { rubric } from './reference.ts'
 import { diagnosticConcepts, type DiagnosticId, type ProblemId } from './problems.ts'
 import type { Locale } from './tutor-copy.ts'
+import { isGeminiApiKey } from './gemini-key.ts'
 
 const intents = ['attempt', 'help', 'off_topic', 'injection'] as const
 const correctness = ['correct', 'partial', 'incorrect', 'missing'] as const
@@ -113,7 +114,7 @@ export function gemini(fetcher: typeof fetch = fetch, env: NodeJS.ProcessEnv = p
   return async (input, context) => {
     const key = env.GEMINI_API_KEY?.trim()
     const model = env.GEMINI_MODEL?.trim() || defaultModel
-    if (!key || !/^[A-Za-z0-9_-]+$/.test(key) || !/^gemini-[a-z0-9.-]+$/.test(model)) {
+    if (!isGeminiApiKey(key) || !/^gemini-[a-z0-9.-]+$/.test(model)) {
       throw new TutorFailure('configuration', 'missing')
     }
     let response: Response

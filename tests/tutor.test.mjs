@@ -6,6 +6,7 @@ import { createTranscriptionHandler } from '../src/lib/tutor/transcription-http.
 import { checkOrigin, SessionSecurityError } from '../src/lib/tutor/http-security.ts'
 import { gemini, TutorFailure } from '../src/lib/tutor/provider.ts'
 import { geminiTranscriber, TranscriptionFailure } from '../src/lib/tutor/transcription.ts'
+import { isGeminiApiKey } from '../src/lib/tutor/gemini-key.ts'
 import { evaluationManifest } from '../src/lib/evaluation/evidence.ts'
 import { problems } from '../src/lib/tutor/problems.ts'
 import { reference } from '../src/lib/tutor/reference.ts'
@@ -293,6 +294,44 @@ test('invalid Gemini JSON fails safely without consuming the turn or falling bac
   assert.equal(result.status, 503)
   assert.equal(result.body.error, 'provider_response')
   counters(await run.solution(), 1, 0, 'solution')
+})
+
+test('legacy and newer AQ-prefixed Gemini API keys reach tutor and transcription providers', async () => {
+  const currentKey = 'AQ.' + 'a'.repeat(40)
+  assert.equal(isGeminiApiKey(currentKey), true)
+  assert.equal(isGeminiApiKey('test-key'), true)
+  assert.equal(isGeminiApiKey('AQ.'), false)
+  assert.equal(isGeminiApiKey('AIza.fake.key'), false)
+
+  let tutorCalled = false
+  const tutor = gemini(async (_url, options) => {
+    tutorCalled = options.headers['x-goog-api-key'] === currentKey
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(mock(correct)) }] } }] })
+  }, { GEMINI_API_KEY: currentKey })
+  const evaluation = await tutor(correct, {
+    problemId: 'binary-search', locale: 'hinglish', turn: 1, hintsUsed: 0,
+    clarificationUsed: false, attempts: [], hints: [], allowedResponses: [],
+  })
+  assert.equal(tutorCalled, true)
+  assert.equal(evaluation.correctness, 'correct')
+
+  let transcriptionCalled = false
+  const transcriber = geminiTranscriber(async (_url, options) => {
+    transcriptionCalled = options.headers['x-goog-api-key'] === currentKey
+    return Response.json({
+      candidates: [{
+        finishReason: 'STOP',
+        content: {
+          parts: [{ text: JSON.stringify({
+            transcript: 'low five', detectedLanguage: 'English', detectedLanguageCode: 'en', mixedLanguage: 'single',
+          }) }],
+        },
+      }],
+    })
+  }, { GEMINI_API_KEY: currentKey })
+  const transcript = await transcriber(wavAudio(), 'auto')
+  assert.equal(transcriptionCalled, true)
+  assert.equal(transcript.transcript, 'low five')
 })
 
 test('forged counters and another browser cannot authorize solution', async () => {
