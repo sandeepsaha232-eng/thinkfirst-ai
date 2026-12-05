@@ -1,11 +1,14 @@
 import type { PointerEvent, ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { ArrowDown, ArrowDownRight, ArrowRight, CircuitBoard, Crosshair, Eye, GitBranch, Languages, Layers3, Mic, MoveUpRight, ShieldCheck, Telescope } from 'lucide-react'
+import { ArrowDown, ArrowDownRight, ArrowRight, Braces, CircuitBoard, Crosshair, Eye, GitBranch, Languages, Layers3, Lightbulb, Mic, MoveUpRight, ShieldCheck, Sparkles, Telescope } from 'lucide-react'
 import AttractButton from '@/components/kokonutui/attract-button'
 import WidgetGrid, { type WidgetGridItem } from '@/components/kokonutui/bento-grid'
 import CardFlip from '@/components/kokonutui/card-flip'
+import { LiquidGlassCard } from '@/components/kokonutui/liquid-glass-card'
 import Nova, { OrbitMark } from './nova'
+import NovaGreeting from './nova-greeting'
 import { practiceProblems, type ProblemId } from '@/lib/tutor/problems'
+import type { Locale } from '@/lib/tutor/tutor-copy'
 
 const section = 'mx-auto max-w-[1320px] scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28 lg:px-14'
 const eyebrow = 'mb-4 text-xs font-semibold uppercase tracking-[.21em] text-[#95baf4]'
@@ -16,19 +19,18 @@ export const startButton = 'tf-glint inline-flex min-h-12 items-center justify-c
 const ghost = 'inline-flex min-h-12 items-center gap-3 rounded-xl border border-white/20 px-5 text-sm font-semibold text-[#e4edff] transition hover:bg-white/10'
 
 export const destinations = [
-  ['Home', 'home'], ['How It Works', 'how-it-works'], ['Meet NOVA', 'nova'], ['Challenge', 'challenge'],
-  ['Practice Arena', 'practice'], ['Learning Insights', 'insights'], ['About', 'about'],
+  ['How It Works', 'how-it-works'], ['Meet NOVA', 'nova'], ['Challenge', 'challenge'], ['Practice', 'practice'],
 ] as const
 
 function Reveal({ children, active, className }: { children: ReactNode; active: boolean; className?: string }) {
-  return <motion.div className={className} initial={false} whileInView={active ? { y: [12, 0] } : undefined} viewport={{ once: true, margin: '-30px' }} transition={{ duration: .43 }}>{children}</motion.div>
+  return <motion.div className={className} initial={active ? { opacity: 0, y: 14 } : false} whileInView={active ? { opacity: 1, y: 0 } : undefined} viewport={{ once: true, margin: '-30px' }} transition={{ duration: .43 }}>{children}</motion.div>
 }
 
 const stages = [
-  ['Explore the problem', 'Read the Concept Card and look at what the problem is asking you to trace.'],
-  ['Explain your reasoning', 'Type, speak naturally, or use the Reasoning Canvas to record each comparison and boundary update.'],
-  ['Receive personalised guidance', 'NOVA uses your attempt to choose a question or a progressive hint.'],
-  ['Understand and improve', 'Review what you demonstrated and choose whether to try the recommended exercise.'],
+  { title: 'Explore New Problem', copy: 'Choose a fresh search challenge and start with the values in front of you.', detail: 'Try the official challenge first, then choose an independent Practice Arena problem. Each run keeps its own progress.', icon: <Crosshair size={19} /> },
+  { title: 'Explain Your Reasoning', copy: 'Describe each midpoint and boundary change. Type, speak, or build a trace.', detail: 'Share the starting bounds, midpoint index and value, comparison, updated bounds, and final result. With voice, review and edit the transcript before you submit.', icon: <Braces size={19} /> },
+  { title: 'Receive a Personalized Understanding', copy: 'See what your explanation demonstrated and what to practise next.', detail: 'NOVA evaluates the words you submitted, identifies demonstrated ideas and the most important gap, then selects a next step for your run.', icon: <Sparkles size={19} /> },
+  { title: 'Question Guide', copy: 'Review the concept notes and use a neutral prompt when you need a nudge.', detail: 'The guide explains sorted input, midpoint selection, boundary updates, zero-based indices, and when the search ends.', icon: <Lightbulb size={19} /> },
 ]
 const faqs = [
   ['Do I need prior coding knowledge?', 'No. You can complete the challenge in plain language, and the Concept Card explains Binary Search.'],
@@ -87,7 +89,18 @@ function moveLight(event: PointerEvent<HTMLElement>) {
   event.currentTarget.style.setProperty('--tf-light-y', ((event.clientY - bounds.top) / bounds.height * 100) + '%')
 }
 
-export default function ProductHome({ active, arena, interactive, onStart }: { active: boolean; arena: boolean; interactive: boolean; onStart: (id: ProblemId) => void }) {
+export default function ProductHome({ active, arena, interactive, onStart, speechSupported, speechNotice, welcomeSpeaking, welcomePaused, onWelcome, locale }: {
+  active: boolean
+  arena: boolean
+  interactive: boolean
+  onStart: (id: ProblemId) => void
+  speechSupported: boolean
+  speechNotice: string
+  welcomeSpeaking: boolean
+  welcomePaused: boolean
+  onWelcome: () => void
+  locale: Locale
+}) {
   return <main id="home" className="scroll-mt-24">
     <noscript><p className="mx-auto max-w-[1320px] px-5 py-3 text-sm text-[#bbc9df]">Enable JavaScript to start tutoring. You can still <a className="underline" href="/technical-showcase">read about the architecture</a>.</p></noscript>
     <section onPointerMove={active ? moveLight : undefined} className="tf-hero relative isolate overflow-hidden border-b border-[#86b5ff]/15">
@@ -109,15 +122,42 @@ export default function ProductHome({ active, arena, interactive, onStart }: { a
     <section id="how-it-works" className={section}>
       <Reveal active={active}><p className={eyebrow}>Teach. Don’t tell.</p><h2 className={title}>The work is in the thinking.</h2></Reveal>
       <div className="mt-10 grid gap-5 md:grid-cols-2">
-        <div className={panel}><p className="text-sm font-semibold text-[#b2bed3]">Traditional answer delivery</p><p className="mt-4 text-xl font-semibold">Question <span className="text-[#7694bb]">→</span> Immediate answer <span className="text-[#7694bb]">→</span> Passive consumption</p></div>
-        <div className={`${panel} border-[#5d9dfd]/50`}><p className="text-sm font-semibold text-[#a9d0ff]">Guided learning with ThinkFirst</p><p className="mt-4 text-xl font-semibold">Question <span className="text-[#ffb57e]">→</span> Reasoning <span className="text-[#ffb57e]">→</span> Guidance <span className="text-[#ffb57e]">→</span> Understanding</p></div>
+        {[
+          { title: 'Traditional answer delivery', flow: ['Question', 'Immediate answer', 'Passive consumption'], warm: false },
+          { title: 'Guided learning with ThinkFirst', flow: ['Question', 'Reasoning', 'Guidance', 'Understanding'], warm: true },
+        ].map(({ title: cardTitle, flow, warm }, index) => <motion.div key={cardTitle} initial={active ? { opacity: 0, y: 14 } : false} whileInView={active ? { opacity: 1, y: 0 } : undefined} whileHover={active ? { y: -5, scale: 1.008 } : undefined} transition={{ duration: .38, delay: index * .08 }} viewport={{ once: true, amount: .25 }}>
+          <LiquidGlassCard className={`tf-motion-card h-full border ${warm ? 'border-[#5d9dfd]/50 bg-[linear-gradient(145deg,#203654d9,#101a2cdb)]' : 'border-white/10 bg-[linear-gradient(145deg,#192840b3,#0d1729db)]'} text-[#e6eefc] shadow-[0_16px_44px_#0004] transition-colors hover:border-[#9ec8ff]/55`}>
+            <p className={`text-sm font-semibold ${warm ? 'text-[#a9d0ff]' : 'text-[#b2bed3]'}`}>{cardTitle}</p>
+            <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold sm:text-xl">{flow.map((step, stepIndex) => <span key={step} className="inline-flex items-center gap-2">{stepIndex > 0 && <span aria-hidden="true" className={warm ? 'text-[#ffb57e]' : 'text-[#7694bb]'}>→</span>}{step}</span>)}</p>
+            <details className="mt-4 border-t border-white/10 pt-3 text-sm text-[#c3d1e8]"><summary className="w-fit cursor-pointer rounded py-1 font-medium text-[#a8cdff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8ebcff]">{warm ? 'How guided learning works' : 'Why immediate answers can fall short'}</summary><p className="mt-2 leading-relaxed">{warm ? 'Your explanation gives NOVA evidence to assess. It calls out what you got right and offers a focused hint for the next step.' : 'Seeing a result without explaining the steps makes it hard to tell which idea is clear and where more practice will help.'}</p></details>
+          </LiquidGlassCard>
+        </motion.div>)}
       </div>
       <p className="mt-6 max-w-3xl text-sm leading-relaxed text-[#bac9e3]">Illustrative example. When searching for a word in a dictionary, a tutor might ask how you choose which pages to rule out. That question gets you to use the alphabetical order yourself.</p>
-      <ol className="tf-constellation mt-14 grid gap-7 md:grid-cols-4">{stages.map(([label, copy], index) => <li key={label} className="relative"><span className="relative mb-4 grid size-9 place-items-center rounded-full border border-[#8ebeff]/60 bg-[#111c32] text-sm text-[#b8daff]">{index + 1}</span><h3 className="text-lg font-semibold">{label}</h3><p className="mt-2 text-sm leading-relaxed text-[#b5c5df]">{copy}</p></li>)}</ol>
+      <div className="mt-14 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {stages.map((item, index) => <motion.div key={item.title} initial={active ? { opacity: 0, y: 14 } : false} whileInView={active ? { opacity: 1, y: 0 } : undefined} transition={{ duration: .34, delay: index * .045 }} viewport={{ once: true, amount: .18 }} className="h-full">
+          <CardFlip label={`${item.title} learning card`} motionDisabled={!active} className="aspect-auto h-52 w-full" faceClassName="border-[#8ebcff]/20 bg-[linear-gradient(145deg,#17263b,#0d1628)] text-[#e7eefb] shadow-[0_14px_38px_#0004]"
+            front={<div className="flex h-full flex-col px-4 py-4 sm:px-5">
+              <span className="mb-4 grid size-9 place-items-center rounded-xl border border-[#82b7fa]/25 bg-[#162943] text-[#ffbd8e]">{item.icon}</span>
+              <h3 className="text-base font-semibold leading-snug">{item.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#bdcce3]">{item.copy}</p>
+              <span className="mt-auto pt-2 text-xs font-medium text-[#a8cdff]">Turn to explore</span>
+            </div>}
+            back={<div className="flex h-full flex-col justify-center px-4 py-4 sm:px-5">
+              <p className="text-xs font-semibold uppercase tracking-[.13em] text-[#a7caff]">{item.title}</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#e1eaf8]">{item.detail}</p>
+              <p className="mt-4 text-xs text-[#ffbd8e]">Press Enter or drag to turn back</p>
+            </div>}
+          />
+        </motion.div>)}
+      </div>
     </section>
     <section id="nova" className="border-y border-white/10 bg-[radial-gradient(ellipse_at_26%_48%,#213e68,transparent_55%)]">
       <div className={`${section} grid items-center gap-4 md:grid-cols-2`}>
-        <Nova state="listening" className="mx-auto w-full max-w-[440px]"/>
+        <div className="mx-auto w-full max-w-[440px]">
+          <Nova state="listening" className="mx-auto w-full"/>
+          <NovaGreeting locale={locale} className="mx-auto mt-1 max-w-sm" speechSupported={speechSupported} speaking={welcomeSpeaking} paused={welcomePaused} notice={speechNotice} onSpeak={onWelcome}/>
+        </div>
         <Reveal active={active}><p className={eyebrow}>Your learning companion</p><h2 className={title}>Meet NOVA.</h2><p className={`${body} mt-5`}>NOVA works from the reasoning you choose to share. Its expressions follow what’s happening in the run, from reviewing an attempt to presenting a completed report.</p><button className={`${startButton} mt-7`} disabled={!interactive} onClick={() => onStart('binary-search')}>Learn with NOVA <ArrowRight size={16}/></button></Reveal>
       </div>
     </section>

@@ -1,4 +1,4 @@
-import { checkOrigin, digest, ownerFromCookie, readOwnedRun, SessionSecurityError } from './http-security.ts'
+import { checkOrigin, ownerFromCookie, readOwnedRun, SessionSecurityError } from './http-security.ts'
 import { runtimeStore, type RunStore } from './store.ts'
 import { geminiTranscriber, TranscriptionFailure, type Transcriber, type TranscriptionOverride } from './transcription.ts'
 

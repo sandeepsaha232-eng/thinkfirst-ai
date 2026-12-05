@@ -89,7 +89,7 @@ function safeInput(text: string) {
 
 async function start(request: Request, body: Record<string, unknown>, requestId: string, services: Services) {
   const problem = findProblem(body.problemId)
-  const locale = body.locale ?? 'en'
+  const locale = body.locale ?? 'hinglish'
   if (!problem || !isLocale(locale) || Object.keys(body).some(key => !['requestId', 'problemId', 'locale'].includes(key))) throw invalid()
   if (problem.id !== officialProblem.id && services.env.THINKFIRST_DISABLE_PRACTICE === '1') throw invalid()
   const { store, env, secret } = services
