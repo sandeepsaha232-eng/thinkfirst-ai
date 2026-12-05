@@ -3,7 +3,7 @@ import { reference } from './reference.ts'
 import { findProblem, officialProblem } from './problems.ts'
 import { isLocale } from './tutor-copy.ts'
 import { advance, begin, view, type Move, type RunState } from './flow.ts'
-import { gemini, isRecord, TutorFailure, type Tutor } from './provider.ts'
+import { gemini, isRecord, pythonAgent, TutorFailure, type Tutor } from './provider.ts'
 import { runtimeStore, type RunStore } from './store.ts'
 import { checkOrigin, digest, ownerFromCookie, readOwnedRun, SessionSecurityError } from './http-security.ts'
 
@@ -184,7 +184,8 @@ export function createHandler(endpoint: Endpoint, dependency?: Services) {
       const body = await bodyOf(request)
       if (typeof body.requestId !== 'string' || !uuid.test(body.requestId)) throw invalid()
       const requestId = body.requestId.toLowerCase()
-      const services = dependency ?? { ...await runtimeStore(env), tutor: gemini(fetch, env), env }
+      const selectedTutor = env.TUTOR_AGENT_URL?.trim() ? pythonAgent(fetch, env) : gemini(fetch, env)
+      const services = dependency ?? { ...await runtimeStore(env), tutor: selectedTutor, env }
       return endpoint === 'start' ? await start(request, body, requestId, services)
         : await submit(request, body, requestId, endpoint, services)
     } catch (error) {

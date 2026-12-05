@@ -59,7 +59,13 @@ The home page, Technical Showcase and evaluation metadata are pre-rendered. Anon
 
 ## Security architecture
 
-Keys are read server-side. The API validates same-origin browser requests, payload size, ownership and request IDs. Sessions are bound to HttpOnly cookies, expire after 30 minutes, and use rate limits plus an expiring per-run lease. Trust decisions and reference solutions stay on the server. A provider rejection is translated into a sanitized error, and learner code is never executed. [Session routes](src/lib/tutor/http.ts) · [Redis primitives](src/lib/tutor/store.ts) · [Audit and boundaries](EVALUATION-AUDIT.md)
+Keys are read server-side. The API validates same-origin browser requests, payload size, ownership and request IDs. Sessions are bound to HttpOnly cookies, expire after 30 minutes, and use rate limits plus an expiring per-run lease. Trust decisions, attempt counts, and reference solutions stay in Next.js. NOVA produces a short learner-specific response grounded in a quote from the submitted transcript; the server still chooses the hint focus, validates evidence, and controls turns and solution disclosure. A provider rejection is translated into a sanitized error, and learner code is never executed. [Session routes](src/lib/tutor/http.ts) · [Redis primitives](src/lib/tutor/store.ts) · [Audit and boundaries](EVALUATION-AUDIT.md)
+
+### Optional Python reasoning agent
+
+The existing Next.js API already provides the backend boundary, Gemini connection, and protected session rules; Python is not required to use an LLM. If you want the reasoning model hosted as a separate Python service, `python-agent/` provides a stateless FastAPI adapter. Deploy that directory as a container, set `GEMINI_API_KEY`, optional `GEMINI_MODEL`, and a random `TUTOR_AGENT_TOKEN` of at least 32 characters on the Python service. Set `TUTOR_AGENT_URL` to its HTTPS base URL and the same `TUTOR_AGENT_TOKEN` in the Next.js server environment. Never put either token or the Gemini key in client code. Until the URL is configured, Next.js uses its current server-side Gemini integration. Python stores no learner sessions; Next.js remains responsible for Redis, rate limits, attempts, and authorization.
+
+For a local Python service, use Python 3.12 and install `python-agent/requirements.txt`, then run `uvicorn main:app --app-dir python-agent --host 127.0.0.1 --port 8000`. Configure `TUTOR_AGENT_URL=http://127.0.0.1:8000`, a shared random token, and the Gemini key in server-only local environment files. `/healthz` is a health check; `/v1/evaluate` requires the bearer token. Production refuses a non-HTTPS agent URL.
 
 ## Automated testing results
 
@@ -110,6 +116,7 @@ The public build runs policy and mock tests before compilation and records their
 | --- | --- |
 | `GEMINI_API_KEY` | Server-only Gemini API key |
 | `GEMINI_MODEL` | Optional model override. The default is in [provider.ts](src/lib/tutor/provider.ts). |
+| `TUTOR_AGENT_URL`, `TUTOR_AGENT_TOKEN` | Optional HTTPS Python agent URL and shared server-to-server bearer token. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Server-side Redis connection for production runs and rate limiting |
 | `TUTOR_PUBLIC_ORIGIN` | Optional additional trusted origin for a reverse proxy |
 | `THINKFIRST_DISABLE_PRACTICE` | Set to `1` before building to expose only the official exercise |
