@@ -1,0 +1,11 @@
+{
+  "title": "ThinkFirst AI — Teach, Don’t Tell",
+  "description": "Practice Binary Search with a tutor that asks you to explain your reasoning.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
