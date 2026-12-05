@@ -2,14 +2,18 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ArrowDown, ArrowLeft, ArrowRight, Braces, Compass, Crosshair, Eye, Layers3, Lightbulb, Menu, Pause, Play, RotateCcw, Sparkles, Telescope, Volume2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, Braces, Compass, Crosshair, Eye, Layers3, Lightbulb, Menu, Mic, Pause, Play, RotateCcw, Sparkles, Telescope, Volume2 } from 'lucide-react'
 import ProductHome, { destinations, startButton } from './product-home'
 import Nova, { OrbitMark, type NovaState } from './nova'
 import { diagnosticConcepts, findProblem, officialProblem, type ProblemId } from '@/lib/tutor/problems'
 import type { Locale } from '@/lib/tutor/tutor-copy'
-import BubbleField from './bubble-field'
+import AITextLoading from '@/components/kokonutui/ai-text-loading'
+import { LiquidGlassCard } from '@/components/kokonutui/liquid-glass-card'
+import { Button } from '@/components/ui/button'
+import Atmosphere from './atmosphere'
 import TraceBuilder from './trace-builder'
 import { post, SessionError, type Pointers, type Session, type Step } from './session'
+import VoiceAnswer, { type VoiceSignal } from './voice-answer'
 
 const glass = 'rounded-3xl border border-white/10 bg-[linear-gradient(145deg,#171e31f5,#0d1322f5)] shadow-[0_18px_60px_#0005]'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 px-3.5 text-sm font-medium text-[#e1e7f2] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:text-[#a4adbf] disabled:hover:bg-transparent'
@@ -90,12 +94,21 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   const [replaying, setReplaying] = useState(false)
   const [problemId, setProblemId] = useState<ProblemId>('binary-search')
   const [locale, setLocale] = useState<Locale>('en')
+  const [voiceLocale, setVoiceLocale] = useState<Locale>('en')
+  const [inputMode, setInputMode] = useState<'type' | 'voice'>('type')
+  const [voiceSignal, setVoiceSignal] = useState<VoiceSignal | null>(null)
+  const [microphoneAmplitude, setMicrophoneAmplitude] = useState(0)
   const [conclusion, setConclusion] = useState<string>()
   const challenge = useRef<HTMLElement>(null)
   const [challengeVisible, setChallengeVisible] = useState(true)
   const [speaking, setSpeaking] = useState<string>()
   const [speechSupported, setSpeechSupported] = useState(false)
   const [speechNotice, setSpeechNotice] = useState('')
+  const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([])
+  const [selectedVoice, setSelectedVoice] = useState('')
+  const [speechRate, setSpeechRate] = useState(1)
+  const [autoRead, setAutoRead] = useState(false)
+  const [speechPaused, setSpeechPaused] = useState(false)
   const failed = useRef<{ endpoint: 'start' | 'message' | 'solution'; learnerMessage: string; selected: ProblemId; language: Locale } | null>(null)
   const navigationTarget = useRef<string | null>(null)
   const problem = findProblem(problemId) ?? officialProblem
@@ -103,6 +116,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   const [steps, setSteps] = useState<Step[]>()
   const [reasoning, setReasoning] = useState('')
   const insertedTrace = useRef('')
+  const insertedTranscript = useRef('')
   const [pending, setPending] = useState<string>()
   const [error, setError] = useState<SessionError>()
   const request = useRef<AbortController | null>(null)
@@ -129,12 +143,20 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
   useEffect(() => {
     setInteractive(true)
     const changed = () => setVisible(!document.hidden)
+    const readVoices = () => setSpeechVoices(window.speechSynthesis.getVoices())
     changed()
     setSpeechSupported('speechSynthesis' in window)
+    if ('speechSynthesis' in window) {
+      readVoices()
+      window.speechSynthesis.addEventListener('voiceschanged', readVoices)
+    }
     document.addEventListener('visibilitychange', changed)
     return () => {
       document.removeEventListener('visibilitychange', changed)
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel()
+        window.speechSynthesis.removeEventListener('voiceschanged', readVoices)
+      }
     }
   }, [])
 
@@ -148,7 +170,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     setPending(endpoint === 'start' ? 'Starting your run…' : endpoint === 'solution' ? 'Opening the worked solution…' : 'Waiting for your tutor…')
     try {
       const body = endpoint === 'start' ? { problemId: selected, locale: language }
-        : { sessionId: session?.sessionId, ...(endpoint === 'message' ? { action: 'answer', learnerMessage } : {}) }
+        : { sessionId: session?.sessionId, ...(endpoint === 'message' ? { action: 'answer', learnerMessage, locale: language } : {}) }
       const signature = JSON.stringify([endpoint, body])
       const id = retry.current?.signature === signature ? retry.current.id : crypto.randomUUID()
       retry.current = { id, signature }
@@ -159,6 +181,8 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
       setSteps(result.steps)
       setConclusion(result.conclusion)
       setTyping(false)
+      setVoiceSignal(null)
+      setMicrophoneAmplitude(0)
       if (endpoint === 'start') {
         setProblemId(result.session.problemId ?? selected)
         setLocale(result.session.locale ?? language)
@@ -169,6 +193,11 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
       } else if (endpoint !== 'solution' && (endpoint === 'start' || learnerMessage === reasoning)) {
         setReasoning('')
         insertedTrace.current = ''
+        insertedTranscript.current = ''
+      }
+      const authorisedTutorResponse = [...result.session.messages].reverse().find(message => message.role === 'tutor')
+      if (autoRead && speechSupported && authorisedTutorResponse) {
+        window.setTimeout(() => speak(authorisedTutorResponse.id, authorisedTutorResponse.text, result.session.locale), 0)
       }
     } catch (cause) {
       const issue = cause instanceof SessionError ? cause : new SessionError('Couldn’t reach the tutor. Please try again.', 'unavailable')
@@ -190,12 +219,16 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
       setConclusion(undefined)
       setReasoning('')
       insertedTrace.current = ''
+      insertedTranscript.current = ''
     }
     if (speechSupported) window.speechSynthesis.cancel()
     setSpeaking(undefined)
     setSpeechNotice('')
     setProblemId(selected)
     setLocale(language)
+    setVoiceLocale(language)
+    setVoiceSignal(null)
+    setMicrophoneAmplitude(0)
     setWorkspace(true)
     setMenu(false)
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -209,22 +242,40 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     setWorkspace(false)
   }
 
-  function speak(id: string, words: string) {
+  function speak(id: string, words: string, responseLocale = session?.locale ?? locale) {
     if (!speechSupported) return
     const engine = window.speechSynthesis
+    if (speaking === id && engine.paused) {
+      engine.resume()
+      setSpeechPaused(false)
+      return
+    }
+    if (speaking === id && !engine.paused) {
+      engine.pause()
+      setSpeechPaused(true)
+      return
+    }
     engine.cancel()
-    if (speaking === id) { setSpeaking(undefined); return }
-    const language = (session?.locale ?? locale)
+    setSpeechPaused(false)
+    const language = responseLocale
     const utterance = new SpeechSynthesisUtterance(words)
-    utterance.lang = ({ en: 'en-US', hi: 'hi-IN', bn: 'bn-IN' })[language]
+    utterance.lang = ({ en: 'en-US', hi: 'hi-IN', bn: 'bn-IN', hinglish: 'hi-IN' })[language]
+    utterance.rate = speechRate
+    const localePrefix = language === 'hinglish' ? 'hi' : language
     const voices = engine.getVoices()
-    if (!voices.length && language !== 'en') { setSpeechNotice('This browser has no voice for the tutor language.'); setSpeaking(undefined); return }
-    const voice = voices.find(item => item.lang.toLowerCase().startsWith(language))
-    if (voices.length && !voice) { setSpeechNotice('This browser has no voice for the tutor language.'); setSpeaking(undefined); return }
+    const voice = (selectedVoice
+      ? voices.find(item => item.voiceURI === selectedVoice && item.lang.toLowerCase().startsWith(localePrefix))
+      : undefined) ?? voices.find(item => item.lang.toLowerCase().startsWith(localePrefix))
+    if (!voice && voices.length) { setSpeechNotice(`This browser has no installed ${language} voice. Choose a supported tutor voice or read the response.`); setSpeaking(undefined); return }
+    if (!voice && language !== 'en') { setSpeechNotice(`This browser has no installed ${language} voice. Read the response on screen.`); setSpeaking(undefined); return }
     if (voice) utterance.voice = voice
-    utterance.onend = () => setSpeaking(current => current === id ? undefined : current)
+    utterance.onend = () => {
+      setSpeaking(current => current === id ? undefined : current)
+      setSpeechPaused(false)
+    }
     utterance.onerror = event => {
       setSpeaking(current => current === id ? undefined : current)
+      setSpeechPaused(false)
       if (event.error !== 'canceled' && event.error !== 'interrupted') setSpeechNotice('The browser could not play this message.')
     }
     setSpeechNotice('')
@@ -234,7 +285,19 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (session?.allowed.answer) void run('message')
+    if (session?.allowed.answer) void run('message', reasoning, problemId, inputMode === 'voice' ? voiceLocale : (session.locale ?? locale))
+  }
+  function submitShortcut() {
+    if (session?.allowed.answer) void run('message', reasoning, problemId, inputMode === 'voice' ? voiceLocale : (session.locale ?? locale))
+  }
+  function insertTranscript(transcriptText: string) {
+    const previous = insertedTranscript.current
+    const remaining = previous && reasoning.endsWith(previous) ? reasoning.slice(0, -previous.length).trimEnd() : reasoning
+    const next = [remaining.trimEnd(), transcriptText].filter(Boolean).join('\n\n')
+    if (next.length > 2000) return false
+    insertedTranscript.current = transcriptText
+    setReasoning(next)
+    return true
   }
   function addTrace(trace: string) {
     const previous = insertedTrace.current
@@ -248,14 +311,16 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
     return true
   }
   const motionOff = !!reduced || paused || focus || !visible
-  const novaState: NovaState = error ? 'offline' : pending ? 'evaluating' : replaying ? 'solution' : typing ? 'listening' :
+  const novaState: NovaState = error ? 'offline' : pending ? 'evaluating' : speaking ? 'speaking' : voiceSignal
+    ? ({ 'permission-requested': 'permission-requested', 'mic-listening': 'mic-listening', 'learner-speaking': 'learner-speaking', 'audio-stopped': 'audio-stopped', transcribing: 'transcribing', 'transcript-ready': 'transcript-ready', error: 'offline' } as const)[voiceSignal]
+    : replaying ? 'solution' : typing ? 'listening' :
     ({ start: 'welcome', hint: 'hint', clarification: 'clarifying', redirect: 'encouraging', summary: 'celebrating', solution: 'complete' } as const)[session?.responseType ?? 'start']
   const live = session?.status === 'active'
   const ready = !pending && live
   const allowAnswer = !!(live && session?.allowed.answer)
 
   return <div data-motion={motionOff ? 'off' : 'on'} data-contrast={contrast ? 'high' : undefined} className="tf-product relative isolate min-h-dvh bg-[radial-gradient(ellipse_at_75%_10%,#1c284d,transparent_46%),radial-gradient(ellipse_at_4%_87%,#2e1b28,transparent_52%),linear-gradient(#080b14,#0c1121)] font-sans text-[#f1f4fa] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-4 [&_:focus-visible]:outline-[#8ebcff]">
-    {workspace && <BubbleField active={!motionOff} quiet />}
+    <Atmosphere active={!motionOff} quiet={workspace} />
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b1020]/85 backdrop-blur-xl">
       <div className="mx-auto flex min-h-[66px] max-w-[1460px] items-center justify-between gap-3 px-4 sm:px-7">
         <a href="#home" onClick={() => navigate('home')} className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"><OrbitMark className="size-9 text-[#86baff]"/> <span>ThinkFirst <span className="text-[#ffb57e]">AI</span></span></a>
@@ -283,12 +348,14 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
         <h1 ref={focusHeading} tabIndex={-1} className="text-4xl font-semibold tracking-[-.05em] sm:text-5xl">{problem.id === 'binary-search' ? 'Binary Search' : problem.title}</h1>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button className={secondary} type="button" aria-pressed={focus} onClick={() => setFocus(!focus)}>Focus mode</button>
-          {!reduced && <button className={secondary} type="button" aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? <Play size={14}/> : <Pause size={14}/>} {paused ? 'Resume motion' : 'Pause motion'}</button>}
+          {!reduced && <button className={secondary} type="button" aria-pressed={motionOff} disabled={focus || !visible} onClick={() => setPaused(!paused)}>{motionOff ? <Play size={14}/> : <Pause size={14}/>} {focus ? 'Motion paused in Focus mode' : motionOff ? 'Resume motion' : 'Pause motion'}</button>}
           <button className={secondary} type="button" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>High contrast</button>
-          <label className={muted}>Tutor language <select aria-label="Tutor language (starts a new run)" className="ml-1 rounded-lg border border-white/20 bg-[#121b2e] p-2" disabled={!!pending} value={locale} onChange={event => start(problemId, event.target.value as Locale)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select></label>
+          <label className={muted}>Tutor language <select aria-label="Tutor language (starts a new run)" className="ml-1 rounded-lg border border-white/20 bg-[#121b2e] p-2" disabled={!!pending} value={locale} onChange={event => start(problemId, event.target.value as Locale)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option><option value="hinglish">Hinglish</option></select></label>
         </div>
       </div>
-      {pending && <p role="status" className="mb-4 rounded-lg border border-[#8ebcff]/30 bg-[#132543] px-4 py-3 text-sm">{pending}</p>}
+      {pending && <div className="mb-4 rounded-lg border border-[#8ebcff]/25 bg-[#13213a] px-4 py-3 text-sm">
+        {motionOff ? <p role="status">{pending}</p> : <AITextLoading label={pending} texts={[pending]} className="text-[#e1edff]" />}
+      </div>}
       {error && <p role="alert" className="mb-4 rounded-lg border border-[#ff9859]/35 bg-[#2a1a17] px-4 py-3 text-sm"><strong>{error.kind === 'redirect' ? 'Session ended' : error.kind === 'unavailable' ? 'Tutor unavailable' : 'Unable to continue'}:</strong> {error.message}
         {failed.current && <button type="button" className={secondary + ' ml-3 min-h-8'} onClick={() => {
           const previous = failed.current
@@ -317,11 +384,26 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
           <Card title="Your reasoning" icon={<Braces size={18} className="text-[#ffa774]"/>}>
             <form onSubmit={submit}>
               <TraceBuilder key={session?.sessionId} disabled={!ready || !allowAnswer} onInsert={addTrace} />
+              <div role="tablist" aria-label="Reasoning answer input" className="mb-4 flex flex-wrap gap-2">
+                <button type="button" role="tab" aria-selected={inputMode === 'type'} className={`${inputMode === 'type' ? primary : secondary} min-h-10`} onClick={() => setInputMode('type')}><Braces size={15}/> Type Answer</button>
+                <button type="button" role="tab" aria-selected={inputMode === 'voice'} className={`${inputMode === 'voice' ? primary : secondary} min-h-10`} onClick={() => setInputMode('voice')}><Mic size={15}/> Voice Answer</button>
+              </div>
+              {inputMode === 'voice' && <VoiceAnswer
+                disabled={!ready || !allowAnswer || !!pending}
+                sessionId={session?.sessionId}
+                fallbackLocale={session?.locale ?? locale}
+                onTranscript={insertTranscript}
+                onLanguageChange={setVoiceLocale}
+                onActivity={(signal, amplitude) => {
+                  setVoiceSignal(signal)
+                  setMicrophoneAmplitude(Math.round(amplitude * 100) / 100)
+                }}
+              />}
               <label htmlFor="reasoning" className={`${muted} mb-2 block`}>Include the starting bounds, each midpoint index and value, boundary changes, the final index, and the inspection count.</label>
-              <textarea id="reasoning" rows={4} maxLength={2000} disabled={!ready || !allowAnswer} aria-describedby="reasoning-privacy" value={reasoning} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChange={event => setReasoning(event.target.value)} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && ready) { event.preventDefault(); void run('message') } }} placeholder="Describe your search strategy…" className="w-full resize-y rounded-lg border border-white/15 bg-[#090c15] p-3 text-base placeholder:text-[#aeb8cc] disabled:cursor-not-allowed" />
-              <p id="reasoning-privacy" className={`${muted} mt-1`}>Share only your reasoning. Ctrl or ⌘ + Enter submits.</p>
+              <textarea id="reasoning" rows={4} maxLength={2000} disabled={!ready || !allowAnswer} aria-describedby="reasoning-privacy" value={reasoning} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChange={event => setReasoning(event.target.value)} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && ready) { event.preventDefault(); submitShortcut() } }} placeholder={inputMode === 'voice' ? 'Review and edit your transcript here…' : 'Describe your search strategy…'} className="mt-4 w-full resize-y rounded-lg border border-white/15 bg-[#090c15] p-3 text-base placeholder:text-[#aeb8cc] disabled:cursor-not-allowed" />
+              <p id="reasoning-privacy" className={`${muted} mt-1`}>{inputMode === 'voice' ? 'Review and edit the transcript before submitting. Recording and transcription do not use learner turns.' : 'Share only your reasoning. Ctrl or ⌘ + Enter submits.'}</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <button className={primary} disabled={!allowAnswer || !!pending} type="submit">Submit Answer <ArrowRight size={16}/></button>
+                <button className={primary} disabled={!allowAnswer || !!pending || !reasoning.trim()} type="submit">Submit My Reasoning <ArrowRight size={16}/></button>
                 {live && <button className={secondary} type="button" disabled={!!pending || !session?.allowed.solution} onClick={() => void run('solution')}><Eye size={16}/> Show Solution</button>}
               </div>
             </form>
@@ -335,13 +417,24 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
             <div aria-hidden="true" className="mt-3 grid grid-cols-3 gap-2">{[1,2,3].map(n => <span key={n} className={`h-1.5 rounded-full ${n <= (session?.turnsUsed ?? 0) ? 'bg-[#ff9859]' : 'bg-[#30384c]'}`} />)}</div>
           </Card>
           <Card title="NOVA" icon={<Sparkles size={18} className="text-[#8ebcff]"/>}>
-            {!focus && <Nova state={novaState} className="mx-auto -mt-6 h-40 w-full"/>}
+            {!focus && <Nova state={novaState} amplitude={microphoneAmplitude} className="mx-auto -mt-6 h-40 w-full"/>}
             {speechNotice && <p role="status" className={muted}>{speechNotice}</p>}
+            {speechSupported && <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+              <label className={muted}>Voice <select aria-label="NOVA response voice" className="ml-1 rounded border border-white/20 bg-[#121b2e] p-1.5" value={selectedVoice} onChange={event => setSelectedVoice(event.target.value)}>
+                <option value="">Automatic language voice</option>
+                {speechVoices.filter(voice => voice.lang.toLowerCase().startsWith((session?.locale ?? locale) === 'hinglish' ? 'hi' : (session?.locale ?? locale))).map(voice => <option value={voice.voiceURI} key={voice.voiceURI}>{voice.name} ({voice.lang})</option>)}
+              </select></label>
+              <label className={muted}>Speed <select aria-label="NOVA speech speed" className="ml-1 rounded border border-white/20 bg-[#121b2e] p-1.5" value={speechRate} onChange={event => setSpeechRate(Number(event.target.value))}><option value={0.75}>0.75×</option><option value={1}>1×</option><option value={1.25}>1.25×</option><option value={1.5}>1.5×</option></select></label>
+              <label className="flex items-center gap-1.5 text-[#cbd7e9]"><input type="checkbox" checked={autoRead} onChange={event => setAutoRead(event.target.checked)} /> Read new tutor replies aloud</label>
+            </div>}
             <div ref={transcript} role="log" aria-label="Tutoring conversation" className="max-h-96 space-y-3 overflow-y-auto">
               {session?.messages.length ? session.messages.map(message => <div key={message.id} className="rounded-lg border border-white/10 bg-[#171d2d] p-3">
                 <p className={`mb-1 text-sm font-semibold ${message.role === 'tutor' ? 'text-[#8ebcff]' : 'text-[#ffba91]'}`}>{message.type === 'hint' ? 'Hint' : message.type === 'clarification' ? 'Clarifying question' : message.role === 'tutor' ? 'NOVA' : 'You'}</p>
                 <p lang={message.role === 'tutor' ? session?.locale : undefined} className={`${muted} whitespace-pre-wrap [overflow-wrap:anywhere]`}>{message.text}</p>
-                {message.role === 'tutor' && speechSupported && <button type="button" className="mt-2 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-[#a8d0ff] hover:bg-white/10" onClick={() => speak(message.id, message.text)}><Volume2 size={14} aria-hidden="true"/>{speaking === message.id ? 'Stop reading' : 'Read aloud'}</button>}
+                {message.role === 'tutor' && speechSupported && <div className="mt-2 flex gap-2">
+                  <button type="button" className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-[#a8d0ff] hover:bg-white/10" onClick={() => speak(message.id, message.text)}><Volume2 size={14} aria-hidden="true"/>{speaking === message.id ? speechPaused ? 'Resume' : 'Pause' : 'Play response'}</button>
+                  {speaking === message.id && <button type="button" className="rounded px-2 py-1 text-xs text-[#cbd7e9] hover:bg-white/10" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(undefined); setSpeechPaused(false) }}>Stop</button>}
+                </div>}
               </div>) : <p className={muted}>Tutor feedback appears here once a run is connected.</p>}
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -349,7 +442,7 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
               {session && <p className={`${muted} self-center`}>{session.hintsUsed}/{session.hintLimit} hints used</p>}
             </div>
           </Card>
-          {session?.assessment && <div id="insights" className="scroll-mt-24"><Card title="Learning Insights" icon={<Telescope size={18} className="text-[#ffa774]"/>}>
+          {session?.assessment && <div id="insights" className="scroll-mt-24"><LiquidGlassCard glassEffect className="gap-0 rounded-3xl border border-[#8ebcff]/25 bg-[#142139]/90 text-[#e6efff] shadow-[0_18px_60px_#0005] ring-0 backdrop-blur-sm"><h2 className="mb-4 flex items-center gap-2.5 font-semibold"><Telescope size={18} className="text-[#ffa774]"/> Learning Insights</h2>
             <p className="mb-2 text-lg font-semibold text-[#ffba91]" aria-live="polite">{session.assessment.label}</p>
             <p className={muted}>{session.assessment.summary}</p>
             <dl className="my-4 grid grid-cols-3 gap-2 text-sm"><div><dt>Turns</dt><dd>{session.turnsUsed}/3</dd></div><div><dt>Hints</dt><dd>{session.hintsUsed}/{session.hintLimit}</dd></div><div><dt>Clarified</dt><dd>{session.clarificationsUsed ? 'Yes' : 'No'}</dd></div></dl>
@@ -358,8 +451,8 @@ export default function ThinkFirst({ arena }: { arena: boolean }) {
             </li>)}</ul></>}
             {session.assessment.observedGap && <p className={muted + ' mt-3'}>Observed gap · {session.assessment.observedGap}</p>}
             <h3 className="mb-1 mt-4 text-sm font-semibold">Your next step</h3><p className={muted}>{session.assessment.nextStep}</p>
-            {arena && session.assessment.nextProblemId && <button className={secondary + ' mt-3'} onClick={() => start(session.assessment!.nextProblemId!)}>Try the recommended exercise <ArrowRight size={15}/></button>}
-          </Card></div>}
+            {arena && session.assessment.nextProblemId && <Button variant="outline" className={secondary + ' mt-3 h-auto whitespace-normal bg-transparent text-left'} onClick={() => start(session.assessment!.nextProblemId!)}>Try the recommended exercise <ArrowRight size={15}/></Button>}
+          </LiquidGlassCard></div>}
         </aside>
       </div>
     </motion.main>}

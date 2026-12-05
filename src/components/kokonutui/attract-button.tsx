@@ -10,7 +10,6 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  */
 
-import { Magnet } from "lucide-react";
 import {
   type ComponentProps,
   type FocusEvent,
@@ -23,6 +22,7 @@ import { cn } from "@/lib/utils";
 interface AttractButtonProps extends ComponentProps<"button"> {
   /** Filing density. 1 places a filing roughly every 12px; 2 doubles it. */
   density?: number;
+  motionDisabled?: boolean;
   /** How far, in px, the field of filings extends past the button's edges. */
   radius?: number;
   /** Classes for the wrapper that holds the button and its field. */
@@ -87,6 +87,7 @@ export default function AttractButton({
   children,
   density = 1,
   radius = 64,
+  motionDisabled = false,
   disabled,
   onPointerDown,
   onFocus,
@@ -100,6 +101,7 @@ export default function AttractButton({
   disabledRef.current = Boolean(disabled);
 
   useEffect(() => {
+    if (motionDisabled) return;
     const wrapper = wrapperRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
@@ -447,7 +449,7 @@ export default function AttractButton({
       darkQuery.removeEventListener("change", redraw);
       controlsRef.current = null;
     };
-  }, [density, radius]);
+  }, [density, radius, motionDisabled]);
 
   // Touch and pen-on-screen run the field only while pressed.
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -475,16 +477,16 @@ export default function AttractButton({
       className={cn("relative inline-flex", containerClassName)}
       ref={wrapperRef}
     >
-      <span
+      {!motionDisabled && <span
         aria-hidden="true"
         className="pointer-events-none absolute"
         style={{ inset: -radius }}
       >
         <canvas
-          className="block size-full text-zinc-900 dark:text-zinc-400"
+          className="block size-full text-[#8ebcff]"
           ref={canvasRef}
         />
-      </span>
+      </span>}
       <button
         type="button"
         {...props}
@@ -503,7 +505,6 @@ export default function AttractButton({
         onFocus={handleFocus}
         onPointerDown={handlePointerDown}
       >
-        <Magnet aria-hidden="true" className="size-4 shrink-0" />
         {children ?? "Get started"}
       </button>
     </div>

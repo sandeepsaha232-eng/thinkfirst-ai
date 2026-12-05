@@ -1,6 +1,6 @@
 import type { Gap } from './card.ts'
 
-export const locales = ['en', 'hi', 'bn'] as const
+export const locales = ['en', 'hi', 'bn', 'hinglish'] as const
 export type Locale = typeof locales[number]
 export function isLocale(value: unknown): value is Locale {
   return locales.some(locale => locale === value)
@@ -61,6 +61,35 @@ export const tutorCopy: Record<Locale, Copy> = {
       sorted: ['সাজানো অ্যারেতে মাঝের মানের দুই দিকে কী ধরনের মান আছে?', 'যে দিকে সব মান লক্ষ্য থেকে ছোট বা বড় হওয়া নিশ্চিত, সেই দিকটি বাদ দিন।'],
       termination: ['কোন অবস্থায় আরেকটি তুলনা করতে হবে না?', 'আগে সমান কি না দেখুন। এরপর সীমার মধ্যে খোঁজার মতো কোনো অবস্থান আছে কি না দেখুন।'],
       unspecified: ['লক্ষ্যের সঙ্গে তুলনা করার আগে মাঝের ইনডেক্স কীভাবে বের করবেন?', 'তুলনার পর বাকি সীমাগুলো নিয়ে নতুন মাঝের ইনডেক্স বের করুন।'],
+    },
+  },
+  hinglish: {
+    welcome: 'Apni language mein search ke steps samjhaao, ya ek hint maango.',
+    completed: 'Aapka trace complete hai. Yeh raha aapki understanding ka summary.',
+    redirect: 'Is turn mein batao ki Binary Search target ko kaise dhoondhta hai.',
+    clarification: 'Pichhle message mein kaun-se steps samjhaana chahte the? Thoda clear karo.',
+    solution: 'Neeche step-by-step solution dekho.',
+    summary: [
+      'Aapne bina hint ke poora trace samjhaya.',
+      'Hint ke baad aapne poora trace samjhaya.',
+      'Poora trace review karne ke liye is turn mein solution dekha gaya.',
+    ],
+    next: [
+      'Ek aur Binary Search trace banao aur har comparison ke baad bounds likho.',
+      'Aisa target search karo jo array mein nahi hai; samjhao search kab rukti hai.',
+    ],
+    hints: {
+      bounds: ['First comparison se pehle search mein kaun-se positions hain?', 'Pehli aur aakhri position ko starting bounds samjho. Unke indices kya hain?'],
+      midpoints: ['Current bounds se middle index kaise nikaaloge?', 'Har baar naye bounds ka average neeche ke integer tak round karke us index ki value dekho.'],
+      updates: ['Comparison ke baad kaunsa bound badlega?', 'Jo hissa hata rahe ho, usmein already-checked middle index ko bhi hatao.'],
+      result: ['Value target ke barabar ho toh middle index kya batata hai?', 'Result mein array ki value aur uska index alag rakho.'],
+      count: ['Kaun-se comparisons mein tumne middle value dekhi?', 'Har checked middle value ko count karo, target milne waali comparison ko bhi.'],
+      linear: ['Kaunsi position dekhne se ek bada hissa hata sakte ho?', 'Dono bounds ka average neeche ke integer tak round karke us position ki value compare karo.'],
+      direction: ['Sorted values dekhkar kaunsa hissa hata sakte ho?', 'Us taraf search rakho jahan value target ke barabar ho sakti hai; checked middle position hatao.'],
+      index: ['Kaunsi number position hai aur kaunsi wahan rakhi value?', 'Bounds se middle index nikaalo, phir us index ki value ko target se compare karo.'],
+      sorted: ['Sorted array mein middle value ke dono taraf kis tarah ki values hoti hain?', 'Jis taraf ki saari values target se chhoti ya badi pakki hain, us hissa ko hatao.'],
+      termination: ['Kab next comparison ki zaroorat nahi hoti?', 'Pehle equality check karo. Phir dekho bounds ke beech koi position search ke liye bachi hai ya nahi.'],
+      unspecified: ['Target se compare karne se pehle middle index kaise nikaaloge?', 'Comparison ke baad bache hue bounds se naya middle index nikaalo.'],
     },
   },
 }

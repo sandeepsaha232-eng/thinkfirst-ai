@@ -10,15 +10,7 @@
  * @github: https://github.com/kokonut-labs/kokonutui
  */
 
-import {
-  Activity,
-  GripVertical,
-  HardDrive,
-  History,
-  NotebookPen,
-  TrendingUp,
-  Users,
-} from "lucide-react";
+import { GripVertical } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   type CSSProperties,
@@ -60,7 +52,7 @@ export interface WidgetLayoutItem {
 }
 
 export interface WidgetGridProps {
-  items?: WidgetGridItem[];
+  items: WidgetGridItem[];
   /** Controlled order and spans. */
   layout?: WidgetLayoutItem[];
   /** Uncontrolled starting order and spans. */
@@ -70,6 +62,7 @@ export interface WidgetGridProps {
   className?: string;
   /** Height of one row in pixels. */
   rowHeight?: number;
+  motionDisabled?: boolean;
 }
 
 interface Rect {
@@ -408,447 +401,11 @@ class GridEngine {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                                 Demo widgets                               */
-/* -------------------------------------------------------------------------- */
-
-const VALUE =
-  "font-semibold text-zinc-900 tabular-nums tracking-tight dark:text-zinc-50";
-const MUTED = "text-zinc-500 dark:text-zinc-400";
-const ACCENT_TEXT = "font-medium text-(--wg-accent)";
-
-const REVENUE_SERIES = [
-  31, 34, 33, 36, 35, 39, 38, 41, 40, 43, 42, 45, 44, 48,
-] as const;
-const SPARK_POINTS = REVENUE_SERIES.map((v, i) => {
-  const x = Math.round((i / (REVENUE_SERIES.length - 1)) * 1000) / 10;
-  const y = Math.round((1 - (v - 30) / 19) * 300) / 10 + 1;
-  return `${x},${y}`;
-}).join(" ");
-
-function Sparkline() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="h-10 w-full overflow-visible"
-      preserveAspectRatio="none"
-      viewBox="0 0 100 32"
-    >
-      <polyline
-        fill="none"
-        points={SPARK_POINTS}
-        stroke="var(--wg-accent)"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.75}
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
-const REVENUE_ROWS = [
-  ["New", "$6,140"],
-  ["Expansion", "$2,380"],
-  ["Churned", "−$1,190"],
-] as const;
-
-function RevenueWidget({ size }: { size: WidgetSize }) {
-  const head = (
-    <div>
-      <p className={cn(VALUE, size === "s" ? "text-2xl" : "text-3xl")}>
-        $48,210
-      </p>
-      <p className="mt-1 text-xs">
-        <span className={ACCENT_TEXT}>+12.4%</span>
-        <span className={MUTED}> vs last month</span>
-      </p>
-    </div>
-  );
-  if (size === "s") {
-    return <div className="flex h-full flex-col justify-end">{head}</div>;
-  }
-  if (size === "m") {
-    return (
-      <div className="flex h-full flex-col justify-between gap-2">
-        {head}
-        <Sparkline />
-      </div>
-    );
-  }
-  return (
-    <div className="grid h-full grid-cols-[1.4fr_1fr] gap-6">
-      <div className="flex min-w-0 flex-col justify-between gap-2">
-        {head}
-        <Sparkline />
-      </div>
-      <dl className="flex flex-col justify-end gap-1.5 text-xs">
-        {REVENUE_ROWS.map(([label, value]) => (
-          <div
-            className="flex items-baseline justify-between border-zinc-100 border-b pb-1.5 last:border-0 last:pb-0 dark:border-zinc-800"
-            key={label}
-          >
-            <dt className={MUTED}>{label}</dt>
-            <dd className="font-medium text-zinc-800 tabular-nums dark:text-zinc-200">
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
-const USERS_SERIES = [
-  1820, 1960, 2010, 1890, 2240, 1450, 1380, 2120, 2380, 2290, 2510, 2640, 1720,
-  2841,
-] as const;
-const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"] as const;
-const BAR_KEYS = USERS_SERIES.map((_, i) => `d${i}`);
-
-function Bars({
-  values,
-  labels,
-}: {
-  values: readonly number[];
-  labels: readonly string[];
-}) {
-  const max = Math.max(...values);
-  const keys = BAR_KEYS.slice(-values.length);
-  return (
-    <div className="flex h-full min-h-0 flex-col gap-1">
-      <div className="flex min-h-0 flex-1 items-end gap-1">
-        {values.map((v, i) => (
-          <div
-            className={cn(
-              "flex-1 rounded-[3px]",
-              i === values.length - 1
-                ? "bg-(--wg-accent)"
-                : "bg-zinc-200 dark:bg-zinc-800"
-            )}
-            key={keys[i]}
-            style={{ height: `${Math.round((v / max) * 100)}%` }}
-          />
-        ))}
-      </div>
-      <div className="flex gap-1">
-        {labels.map((label, i) => (
-          <span
-            className={cn(MUTED, "flex-1 text-center text-[10px] leading-3")}
-            key={keys[i]}
-          >
-            {label}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function UsersWidget({ size }: { size: WidgetSize }) {
-  if (size === "s") {
-    return (
-      <div className="flex h-full flex-col justify-end gap-1">
-        <p className={cn(VALUE, "text-2xl")}>2,841</p>
-        <p className="text-xs">
-          <span className={ACCENT_TEXT}>+6.2%</span>
-          <span className={MUTED}> today</span>
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex items-baseline gap-2">
-        <p className={cn(VALUE, "text-2xl")}>2,841</p>
-        <p className="text-xs">
-          <span className={ACCENT_TEXT}>+6.2%</span>
-          <span className={MUTED}> active today</span>
-        </p>
-      </div>
-      <div className="min-h-0 flex-1">
-        {size === "m" ? (
-          <Bars labels={DAY_LABELS} values={USERS_SERIES.slice(-7)} />
-        ) : (
-          <Bars labels={[...DAY_LABELS, ...DAY_LABELS]} values={USERS_SERIES} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-const EVENTS = [
-  { time: "09:41", text: "Release 4.2 promoted to production" },
-  { time: "09:12", text: "Invoice 2041 paid" },
-  { time: "08:55", text: "New teammate joined Design" },
-  { time: "Mon", text: "Nightly backup verified" },
-] as const;
-
-const EVENT_COUNT: Record<WidgetSize, number> = { s: 1, m: 3, l: 4 };
-
-function TimelineWidget({ size }: { size: WidgetSize }) {
-  const count = EVENT_COUNT[size];
-  return (
-    <ol className="flex h-full flex-col justify-end">
-      {EVENTS.slice(0, count).map((event, i) => (
-        <li className="relative flex gap-3 pb-2 last:pb-0" key={event.text}>
-          <span className="relative flex w-2 shrink-0 justify-center pt-1.5">
-            <span
-              className={cn(
-                "size-2 rounded-full",
-                i === 0
-                  ? "bg-(--wg-accent)"
-                  : "border border-zinc-300 bg-white dark:border-zinc-600 dark:bg-zinc-900"
-              )}
-            />
-            {i < count - 1 ? (
-              <span className="absolute top-4 bottom-[-6px] w-px bg-zinc-200 dark:bg-zinc-800" />
-            ) : null}
-          </span>
-          <span className="min-w-0 flex-1 text-xs leading-5">
-            <span className="block truncate text-zinc-800 dark:text-zinc-200">
-              {event.text}
-            </span>
-            {size === "s" ? (
-              <span className={MUTED}>Today, {event.time}</span>
-            ) : null}
-          </span>
-          {size === "s" ? null : (
-            <span
-              className={cn(MUTED, "shrink-0 text-xs tabular-nums leading-5")}
-            >
-              {event.time}
-            </span>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-const NOTES = [
-  { text: "Draft Q4 roadmap", done: true },
-  { text: "Review onboarding copy", done: true },
-  { text: "Pick pricing experiment", done: true },
-  { text: "Book design review", done: false },
-  { text: "Share hiring plan", done: false },
-] as const;
-const NOTES_DONE = NOTES.filter((note) => note.done).length;
-
-function Check({ done }: { done: boolean }) {
-  return (
-    <span
-      className={cn(
-        "flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border",
-        done
-          ? "border-(--wg-accent) bg-(--wg-accent) text-white dark:text-zinc-950"
-          : "border-zinc-300 dark:border-zinc-600"
-      )}
-    >
-      {done ? (
-        <svg
-          aria-hidden="true"
-          className="size-2.5"
-          fill="none"
-          viewBox="0 0 10 10"
-        >
-          <path
-            d="M2 5.2 4.1 7.2 8 3"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.6}
-          />
-        </svg>
-      ) : null}
-    </span>
-  );
-}
-
-function NotesWidget({ size }: { size: WidgetSize }) {
-  if (size === "s") {
-    return (
-      <div className="flex h-full flex-col justify-end gap-2">
-        <p className="font-medium text-sm text-zinc-900 dark:text-zinc-100">
-          Q4 planning
-        </p>
-        <p className={cn(MUTED, "text-xs")}>
-          {NOTES_DONE} of {NOTES.length} done
-        </p>
-        <div className="h-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-(--wg-accent)"
-            style={{ width: `${(NOTES_DONE / NOTES.length) * 100}%` }}
-          />
-        </div>
-      </div>
-    );
-  }
-  const list = size === "m" ? NOTES.slice(2) : NOTES;
-  return (
-    <ul
-      className={cn(
-        "grid h-full content-end gap-x-6 gap-y-2 text-xs",
-        size === "l" && "grid-cols-2"
-      )}
-    >
-      {list.map((note) => (
-        <li className="flex min-w-0 items-center gap-2" key={note.text}>
-          <Check done={note.done} />
-          <span
-            className={cn(
-              "truncate",
-              note.done
-                ? "text-zinc-400 line-through dark:text-zinc-500"
-                : "text-zinc-800 dark:text-zinc-200"
-            )}
-          >
-            {note.text}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const UPTIME_INCIDENT_AGO = 18;
-const TICK_KEYS = Array.from({ length: 45 }, (_, i) => `t${i}`);
-
-function UptimeWidget({ size }: { size: WidgetSize }) {
-  const ticks = size === "l" ? 45 : 30;
-  return (
-    <div className="flex h-full flex-col justify-end gap-3">
-      <div className="flex items-baseline gap-2">
-        <p className={cn(VALUE, "text-2xl")}>99.98%</p>
-        {size === "s" ? null : (
-          <p className={cn(MUTED, "text-xs")}>last {ticks} days</p>
-        )}
-      </div>
-      {size === "s" ? (
-        <p className={cn(MUTED, "text-xs")}>All systems normal</p>
-      ) : (
-        <div className="flex h-7 gap-[3px]">
-          {TICK_KEYS.slice(0, ticks).map((key, i) => (
-            <span
-              className={cn(
-                "flex-1 rounded-[2px]",
-                i === ticks - UPTIME_INCIDENT_AGO
-                  ? "bg-(--wg-accent)"
-                  : "bg-zinc-200 dark:bg-zinc-800"
-              )}
-              key={key}
-            />
-          ))}
-        </div>
-      )}
-      {size === "l" ? (
-        <p className={cn(MUTED, "text-xs")}>
-          One incident {UPTIME_INCIDENT_AGO} days ago: slower API responses for
-          4 minutes.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-const STORAGE = [
-  { label: "Media", gb: 182, tone: "bg-(--wg-accent)" },
-  { label: "Documents", gb: 96, tone: "bg-zinc-500 dark:bg-zinc-400" },
-  { label: "Backups", gb: 64, tone: "bg-zinc-300 dark:bg-zinc-600" },
-] as const;
-const STORAGE_TOTAL = 500;
-const STORAGE_USED = STORAGE.reduce((sum, s) => sum + s.gb, 0);
-
-function StorageWidget({ size }: { size: WidgetSize }) {
-  const segments =
-    size === "s"
-      ? [{ label: "Used", gb: STORAGE_USED, tone: "bg-(--wg-accent)" }]
-      : STORAGE;
-  return (
-    <div className="flex h-full flex-col justify-end gap-2.5">
-      <p className="flex items-baseline gap-1.5">
-        <span className={cn(VALUE, "text-2xl")}>{STORAGE_USED} GB</span>
-        <span className={cn(MUTED, "text-xs")}>of {STORAGE_TOTAL}</span>
-      </p>
-      <div className="flex h-1.5 gap-px overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-        {segments.map((s) => (
-          <span
-            className={cn("h-full", s.tone)}
-            key={s.label}
-            style={{ width: `${(s.gb / STORAGE_TOTAL) * 100}%` }}
-          />
-        ))}
-      </div>
-      {size === "s" ? null : (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          {STORAGE.map((s) => (
-            <li className="flex items-center gap-1.5" key={s.label}>
-              <span className={cn("size-2 rounded-full", s.tone)} />
-              <span className={MUTED}>{s.label}</span>
-              {size === "l" ? (
-                <span className="text-zinc-800 tabular-nums dark:text-zinc-200">
-                  {s.gb} GB
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-const ICON = "size-3.5";
-
-export const DEMO_WIDGETS: WidgetGridItem[] = [
-  {
-    id: "revenue",
-    title: "Revenue",
-    icon: <TrendingUp className={ICON} />,
-    defaultSpan: 2,
-    render: (size) => <RevenueWidget size={size} />,
-  },
-  {
-    id: "users",
-    title: "Active users",
-    icon: <Users className={ICON} />,
-    defaultSpan: 4,
-    render: (size) => <UsersWidget size={size} />,
-  },
-  {
-    id: "activity",
-    title: "Activity",
-    icon: <History className={ICON} />,
-    defaultSpan: 3,
-    render: (size) => <TimelineWidget size={size} />,
-  },
-  {
-    id: "notes",
-    title: "Notes",
-    icon: <NotebookPen className={ICON} />,
-    defaultSpan: 3,
-    render: (size) => <NotesWidget size={size} />,
-  },
-  {
-    id: "uptime",
-    title: "Uptime",
-    icon: <Activity className={ICON} />,
-    defaultSpan: 4,
-    render: (size) => <UptimeWidget size={size} />,
-  },
-  {
-    id: "storage",
-    title: "Storage",
-    icon: <HardDrive className={ICON} />,
-    defaultSpan: 2,
-    render: (size) => <StorageWidget size={size} />,
-  },
-];
-
-/* -------------------------------------------------------------------------- */
 /*                                    Cell                                    */
 /* -------------------------------------------------------------------------- */
 
 interface CellProps {
+  motionDisabled: boolean;
   item: WidgetGridItem;
   span: number;
   narrow: boolean;
@@ -868,6 +425,7 @@ interface CellProps {
 }
 
 function WidgetCell({
+  motionDisabled,
   item,
   span,
   narrow,
@@ -914,7 +472,7 @@ function WidgetCell({
       className={cn(
         "group/cell relative @xl/wg:col-span-(--span) col-span-(--span-n) select-none [-webkit-touch-callout:none]",
         "transition-opacity duration-200 ease-out",
-        dimmed && "opacity-45",
+        dimmed && "opacity-90",
         lifted && "z-20"
       )}
       data-lifted={lifted || undefined}
@@ -928,17 +486,17 @@ function WidgetCell({
       style={{ "--span": span, "--span-n": narrowSpan(span) } as CSSProperties}
     >
       {/* Surface: scaled by the engine while a resize settles. */}
-      <div className="pointer-events-none absolute inset-0 origin-top-left rounded-2xl border border-zinc-200 bg-white transition-colors duration-200 group-data-lifted/cell:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:group-data-lifted/cell:border-zinc-700">
+      <div className="pointer-events-none absolute inset-0 origin-top-left rounded-2xl border border-[#8ebcff]/20 bg-[#131e31] transition-colors duration-200 group-hover/cell:border-[#8ebcff]/55 group-data-lifted/cell:border-[#ffb686]">
         {/* Lift shadow, faded in by the engine. */}
         <div className="absolute inset-0 rounded-2xl opacity-0 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.22),0_8px_16px_-8px_rgb(0_0_0/0.12)] dark:shadow-[0_24px_48px_-12px_rgb(0_0_0/0.7),0_8px_16px_-8px_rgb(0_0_0/0.5)]" />
       </div>
 
       <div className="relative flex h-full flex-col p-4 pt-3">
         <div className="mb-2 flex h-7 shrink-0 items-center gap-2">
-          <span aria-hidden className="text-zinc-400 dark:text-zinc-500">
+          <span aria-hidden className="text-[#a7c4ef]">
             {item.icon}
           </span>
-          <span className="truncate font-medium text-[13px] text-zinc-600 dark:text-zinc-400">
+          <span className="truncate font-medium text-[13px] text-[#c8d7f0]">
             {item.title}
           </span>
           <button
@@ -971,7 +529,7 @@ function WidgetCell({
               exit={{ opacity: 0 }}
               initial={{ opacity: 0 }}
               key={size}
-              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              transition={{ duration: motionDisabled ? 0 : 0.22, ease: [0.23, 1, 0.32, 1] }}
             >
               {item.render(size)}
             </motion.div>
@@ -1011,12 +569,13 @@ function WidgetCell({
 /* -------------------------------------------------------------------------- */
 
 export default function WidgetGrid({
-  items = DEMO_WIDGETS,
+  items,
   layout,
   defaultLayout,
   onLayoutChange,
   className,
   rowHeight = 176,
+  motionDisabled = false,
 }: WidgetGridProps) {
   const instructionsId = useId();
   const [innerLayout, setInnerLayout] = useState<WidgetLayoutItem[]>(() =>
@@ -1202,12 +761,12 @@ export default function WidgetGrid({
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => {
-      engine.reduced = mq.matches;
+      engine.reduced = motionDisabled || mq.matches;
     };
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
-  }, [engine]);
+  }, [engine, motionDisabled]);
 
   /* ------------------------------ pointer drag ---------------------------- */
 
@@ -1738,7 +1297,7 @@ export default function WidgetGrid({
   return (
     <div
       className={cn(
-        "@container/wg w-full max-w-4xl [--wg-accent:var(--color-blue-600)] dark:[--wg-accent:var(--color-blue-400)]",
+        "@container/wg w-full [--wg-accent:#8ebcff]",
         className
       )}
       ref={wrapRef}
@@ -1789,6 +1348,7 @@ export default function WidgetGrid({
               item={item}
               key={id}
               lifted={liftedId === id}
+              motionDisabled={motionDisabled}
               narrow={narrow}
               onFocusChange={(on) =>
                 setPointedId((prev) => {

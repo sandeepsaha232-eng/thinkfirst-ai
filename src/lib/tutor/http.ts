@@ -1,10 +1,11 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { reference } from './reference.ts'
 import { findProblem, officialProblem } from './problems.ts'
 import { isLocale } from './tutor-copy.ts'
 import { advance, begin, view, type Move, type RunState } from './flow.ts'
 import { gemini, isRecord, TutorFailure, type Tutor } from './provider.ts'
 import { runtimeStore, type RunStore } from './store.ts'
+import { checkOrigin, digest, ownerFromCookie, readOwnedRun, SessionSecurityError } from './http-security.ts'
 
 type Endpoint = 'start' | 'message' | 'solution'
 type Services = { store: RunStore; secret: string; tutor: Tutor; env: NodeJS.ProcessEnv }
@@ -25,10 +26,8 @@ class RequestError extends Error {
 }
 
 const conflict = () => new RequestError(409, 'conflict', 'Your run changed while the tutor was responding. Try again.')
-const expired = () => new RequestError(410, 'expired', 'This run has expired. Start a new run.')
 const invalid = () => new RequestError(400, 'invalid', 'The tutoring request was invalid.')
 const throttle = () => new RequestError(429, 'rate_limited', 'Too many requests. Wait a moment and try again.')
-const digest = (secret: string, label: string) => createHmac('sha256', secret).update(label).digest('base64url')
 
 function send(payload: object, status = 200, headers?: HeadersInit) {
   const response = Response.json(payload, { status, headers })
@@ -75,33 +74,12 @@ async function bodyOf(request: Request) {
   }
 }
 
-function checkOrigin(request: Request, env: NodeJS.ProcessEnv) {
-  const origin = request.headers.get('origin')
-  const url = new URL(request.url)
-  const origins = [url.origin, env.FIGMA_PUBLIC_URL, env.TUTOR_PUBLIC_ORIGIN,
-    env.VERCEL_URL && `https://${env.VERCEL_URL}`]
-  if (request.headers.get('sec-fetch-site') === 'cross-site' || (origin && !origins.includes(origin))) {
-    throw new RequestError(403, 'origin', 'This request must come from the tutoring site.')
-  }
-}
-
 function cookieName(sessionId: string) {
   return `tf_run_${sessionId}`
 }
 
-function ownerFromCookie(request: Request, sessionId: string, secret: string) {
-  const prefix = cookieName(sessionId) + '='
-  const raw = request.headers.get('cookie')?.split(';').map(part => part.trim())
-    .find(part => part.startsWith(prefix))?.slice(prefix.length)
-  if (!raw || !tokenFormat.test(raw)) throw expired()
-  return digest(secret, 'owner:' + raw)
-}
-
 function readRun(record: string | null, owner: string): RunState {
-  if (!record) throw expired()
-  const state = JSON.parse(record) as RunState
-  if (!tokenFormat.test(state.owner) || !timingSafeEqual(Buffer.from(state.owner), Buffer.from(owner))) throw expired()
-  return state
+  return readOwnedRun<RunState>(record, owner)
 }
 
 function safeInput(text: string) {
@@ -149,7 +127,9 @@ async function submit(request: Request, body: Record<string, unknown>, requestId
     move = { kind: 'solution' }
   } else {
     if (body.action !== 'answer' || typeof body.learnerMessage !== 'string'
-      || body.learnerMessage.length > 2000 || Object.keys(body).length !== 4) throw invalid()
+      || body.learnerMessage.length > 2000
+      || Object.keys(body).some(key => !['requestId', 'sessionId', 'action', 'learnerMessage', 'locale'].includes(key))
+      || (body.locale !== undefined && !isLocale(body.locale))) throw invalid()
     move = { kind: 'answer', input: safeInput(body.learnerMessage) }
   }
 
@@ -158,7 +138,7 @@ async function submit(request: Request, body: Record<string, unknown>, requestId
   const key = namespace + 'run:' + sessionId
   const record = await store.get(key)
   const state = readRun(record, owner)
-  const fingerprint = digest(secret, JSON.stringify([endpoint, body.learnerMessage]))
+  const fingerprint = digest(secret, JSON.stringify([endpoint, body.learnerMessage, body.locale]))
   const seen = state.seen.find(item => item.id === requestId)
   if (seen) {
     if (seen.fingerprint !== fingerprint) throw conflict()
@@ -177,6 +157,10 @@ async function submit(request: Request, body: Record<string, unknown>, requestId
   }
   try {
     if (!await store.limit(namespace + 'run-limit:' + sessionId, 8, 60)) throw throttle()
+    if (endpoint === 'message' && isLocale(body.locale)) {
+      state.locale = body.locale
+      state.session.locale = body.locale
+    }
     const updated = await advance(state, move, async (input, context) => {
       if (!await store.limit(namespace + 'tutor-limit', 120, 60)) throw throttle()
       return tutor(input, context)
@@ -206,6 +190,7 @@ export function createHandler(endpoint: Endpoint, dependency?: Services) {
     } catch (error) {
       if (error instanceof RequestError) return send({ error: error.code, message: error.message }, error.status,
         error.status === 429 ? { 'Retry-After': '60' } : undefined)
+      if (error instanceof SessionSecurityError) return send({ error: error.code, message: error.message }, error.status)
       const configuration = error instanceof TutorFailure && error.kind === 'configuration'
       const invalidReply = error instanceof TutorFailure && error.kind === 'invalid'
       return send({ error: configuration ? 'provider_configuration' : invalidReply ? 'provider_response' : 'unavailable',

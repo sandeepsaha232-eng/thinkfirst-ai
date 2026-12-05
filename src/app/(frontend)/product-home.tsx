@@ -1,8 +1,9 @@
 import type { PointerEvent, ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { ArrowDown, ArrowDownRight, ArrowRight, CircuitBoard, Crosshair, Eye, GitBranch, Languages, Layers3, MoveUpRight, ShieldCheck, Telescope } from 'lucide-react'
-import Atmosphere from './atmosphere'
-import BubbleField from './bubble-field'
+import { ArrowDown, ArrowDownRight, ArrowRight, CircuitBoard, Crosshair, Eye, GitBranch, Languages, Layers3, Mic, MoveUpRight, ShieldCheck, Telescope } from 'lucide-react'
+import AttractButton from '@/components/kokonutui/attract-button'
+import WidgetGrid, { type WidgetGridItem } from '@/components/kokonutui/bento-grid'
+import CardFlip from '@/components/kokonutui/card-flip'
 import Nova, { OrbitMark } from './nova'
 import { practiceProblems, type ProblemId } from '@/lib/tutor/problems'
 
@@ -25,7 +26,7 @@ function Reveal({ children, active, className }: { children: ReactNode; active: 
 
 const stages = [
   ['Explore the problem', 'Read the Concept Card and look at what the problem is asking you to trace.'],
-  ['Explain your reasoning', 'Write freely or use the Reasoning Canvas to record each comparison and boundary update.'],
+  ['Explain your reasoning', 'Type, speak naturally, or use the Reasoning Canvas to record each comparison and boundary update.'],
   ['Receive personalised guidance', 'NOVA uses your attempt to choose a question or a progressive hint.'],
   ['Understand and improve', 'Review what you demonstrated and choose whether to try the recommended exercise.'],
 ]
@@ -34,10 +35,50 @@ const faqs = [
   ['How does NOVA teach?', 'NOVA evaluates the reasoning you submit and can ask a neutral question or give a progressive hint based on that attempt.'],
   ['Why are there only three attempts?', 'The limit keeps an exercise focused. The server tracks each turn and offers a deliberate stopping point.'],
   ['Can I ask for the solution?', 'Yes. Show Solution uses the current turn and ends the run with an authorised visual replay.'],
-  ['Can I learn in another language?', 'Choose English, Hindi, or Bengali for NOVA’s tutoring messages. The original problem, Concept Card and worked replay remain in English.'],
+  ['Can I learn in another language?', 'Speak without choosing a language first. NOVA can detect supported speech, including English, Hindi, Bengali and Hinglish, then answer in those languages. You can also edit the transcript or choose a language override. The official challenge and worked replay remain unchanged.'],
   ['Can I practise again?', 'Yes. Start a new independent run any time, or pick an extension when Practice Arena is available.'],
   ['Is an account required?', 'You can enter the challenge and start learning immediately without an account.'],
 ]
+
+const features: WidgetGridItem[] = [
+  { Icon: CircuitBoard, label: 'Adaptive tutoring', copy: 'Questions and hints follow your trace.', href: '#nova', span: 3 },
+  { Icon: GitBranch, label: 'Misconception Map', copy: 'Review the steps that need more practice.', href: '#insights', span: 3 },
+  { Icon: Languages, label: 'Tutor languages', copy: 'Choose English, Hindi, Bengali, or Hinglish feedback.', href: '#about', span: 2 },
+  { Icon: Mic, label: 'NOVA Voice Reasoning', copy: 'Speak in your language, review the transcript, then submit it when ready.', href: '#challenge', span: 3 },
+  { Icon: Layers3, label: 'Reasoning Canvas', copy: 'Record and submit your own trace.', href: '#challenge', span: 2 },
+  { Icon: Eye, label: 'Solution Replay', copy: 'Step through the authorised solution.', href: '#challenge', span: 2 },
+  { Icon: Telescope, label: 'Learning Insights', copy: 'See which skills your work demonstrated.', href: '#insights', span: 3 },
+  { Icon: MoveUpRight, label: 'Next exercise', copy: 'Use your report to decide what to practise.', href: '#practice', span: 3 },
+  { Icon: ShieldCheck, label: 'Anonymous sessions', copy: 'Runs expire after 30 minutes. No account is required.', href: '#about', span: 6 },
+].map(({ Icon, label, copy, href, span }) => ({
+  id: href + label,
+  title: label,
+  icon: <Icon size={17} />,
+  defaultSpan: span,
+  render: () => <div className="flex h-full flex-col justify-between gap-1 pr-3 text-sm">
+    <p className="leading-snug text-[#e0e8f7]">{copy}</p>
+    <a className="inline-flex w-fit items-center gap-1 rounded py-1 text-xs font-semibold text-[#a7cdff] hover:underline" href={href} aria-label={'Explore ' + label}>Explore <ArrowDownRight size={13} /></a>
+  </div>,
+}))
+
+function ConceptPreview({ active }: { active: boolean }) {
+  return <CardFlip
+    label="Concept Card preview"
+    motionDisabled={!active}
+    className="aspect-auto h-52 w-full sm:h-48"
+    faceClassName="border-[#87b7ef]/25 bg-[#162235] text-[#e8effa]"
+    front={<div className="flex h-full flex-col justify-center px-5 sm:px-7">
+      <p className="text-xs font-semibold text-[#a7caff]">Concept Card preview</p>
+      <p className="mt-2 text-xl font-semibold tracking-tight">What makes a Concept Card useful?</p>
+      <p className="mt-3 flex items-center gap-2 text-sm text-[#ffd0aa]">Flip to see <ArrowRight size={15} /></p>
+    </div>}
+    back={<div className="flex h-full flex-col justify-center px-5 sm:px-7">
+      <p className="text-xs font-semibold text-[#a7caff]">Inside a Concept Card</p>
+      <p className="mt-2 max-w-[40ch] text-base leading-relaxed">Review the rules of the algorithm before tracing the exercise yourself.</p>
+      <p className="mt-3 text-sm text-[#ffd0aa]">Flip back</p>
+    </div>}
+  />
+}
 
 function moveLight(event: PointerEvent<HTMLElement>) {
   if (event.pointerType === 'touch') return
@@ -50,15 +91,13 @@ export default function ProductHome({ active, arena, interactive, onStart }: { a
   return <main id="home" className="scroll-mt-24">
     <noscript><p className="mx-auto max-w-[1320px] px-5 py-3 text-sm text-[#bbc9df]">Enable JavaScript to start tutoring. You can still <a className="underline" href="/technical-showcase">read about the architecture</a>.</p></noscript>
     <section onPointerMove={active ? moveLight : undefined} className="tf-hero relative isolate overflow-hidden border-b border-[#86b5ff]/15">
-      <Atmosphere active={active}/>
       <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_77%_37%,#234674a8,transparent_54%),radial-gradient(ellipse_at_91%_100%,#b251444d,transparent_50%)]"/>
-      <div className="pointer-events-none absolute inset-0 isolate -z-10"><BubbleField active={active}/></div>
       <div className="mx-auto grid min-h-[min(790px,calc(100svh-66px))] max-w-[1320px] items-center gap-1 px-5 pt-14 pb-9 sm:px-8 sm:pt-20 lg:grid-cols-[1.42fr_1fr] lg:px-14">
         <div className="z-10 lg:pb-20">
           <p className={eyebrow}>The universe of understanding</p>
           <h1 className="max-w-[13ch] text-[clamp(2.95rem,7.5vw,6.9rem)] leading-[.96] font-semibold tracking-[-.073em] text-[#f0f5ff]">Don’t memorise algorithms. <span className="block text-[#ffb57e]">Learn to think.</span></h1>
-          <p className={`${body} mt-6`}>Meet NOVA, your AI learning companion that guides your reasoning instead of simply revealing answers.</p>
-          <div className="mt-8 flex flex-wrap gap-3"><button className={startButton} disabled={!interactive} onClick={() => onStart('binary-search')}>Start Learning <ArrowRight size={17}/></button><a className={ghost} href="#how-it-works">Explore the Experience <ArrowDownRight size={17}/></a></div>
+          <p className={`${body} mt-6`}>Meet NOVA, your AI learning companion. Type your reasoning or speak naturally in your language; NOVA guides your thinking instead of simply revealing answers.</p>
+          <div className="mt-8 flex flex-wrap gap-3"><AttractButton className={startButton} density={.55} radius={28} motionDisabled={!active} disabled={!interactive} onClick={() => onStart('binary-search')}>Start Learning <ArrowRight size={17}/></AttractButton><a className={ghost} href="#how-it-works">Explore the Experience <ArrowDownRight size={17}/></a></div>
         </div>
         <div className="tf-hero-companion relative mx-auto w-[min(81vw,465px)] lg:w-full">
           <div className="absolute inset-[15%] -z-10 rounded-full bg-[#3c7cb8]/25 blur-[65px]"/>
@@ -86,21 +125,12 @@ export default function ProductHome({ active, arena, interactive, onStart }: { a
       <Reveal active={active}><p className={eyebrow}>Inside the Reasoning Laboratory</p><h2 className={title}>Make your thinking visible.</h2></Reveal>
       <div className="mt-9 grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
         <div className={panel}><p className="text-xs font-semibold uppercase tracking-widest text-[#98b6e4]">Illustrative workspace · sample values</p><div className="mt-5 grid grid-cols-5 gap-2">{[2, 5, 11, 19, 27].map(n => <span key={n} className="grid aspect-square place-items-center rounded-xl border border-[#83b2fa]/30 bg-[#10233d] font-mono text-lg">{n}</span>)}</div><p className="mt-5 text-sm text-[#c1cfe6]">Reasoning Canvas · Low / High / Mid / Value / Decision / Updated bounds</p></div>
-        <div className={panel}><p className="flex items-center gap-2 text-sm font-semibold text-[#9ec8ff]"><OrbitMark className="size-7"/> Example NOVA hint</p><blockquote className="mt-5 text-xl">“Which part of a sorted range can you rule out after a comparison?”</blockquote><p className="mt-5 border-t border-white/10 pt-4 text-sm text-[#c1cfe6]">The learning report shows which checkpoints your answer demonstrated.</p></div>
+        <div className="grid gap-3"><ConceptPreview active={active}/><div className={panel}><p className="flex items-center gap-2 text-sm font-semibold text-[#9ec8ff]"><OrbitMark className="size-7"/> Example NOVA hint</p><blockquote className="mt-5 text-xl">“Which part of a sorted range can you rule out after a comparison?”</blockquote><p className="mt-5 border-t border-white/10 pt-4 text-sm text-[#c1cfe6]">The learning report shows which checkpoints your answer demonstrated.</p></div></div>
       </div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { Icon: CircuitBoard, label: 'Adaptive tutoring', copy: 'Questions and hints follow the trace you submitted.', wide: true },
-          { Icon: GitBranch, label: 'Misconception map', copy: 'Find the specific reasoning steps that warrant another look.' },
-          { Icon: Languages, label: 'Three tutor languages', copy: 'Work with NOVA in English, Hindi, or Bengali.' },
-          { Icon: Layers3, label: 'Reasoning Canvas', copy: 'Record and submit your own trace.' },
-          { Icon: Eye, label: 'Visual replay', copy: 'Step through authorised comparisons and boundary changes.' },
-          { Icon: Telescope, label: 'Evidence-based insights', copy: 'See demonstrated skills, areas to practise, and missing evidence.', wide: true },
-          { Icon: MoveUpRight, label: 'One recommended next step', copy: 'Use your completed report to choose the next exercise.', wide: true },
-          { Icon: ShieldCheck, label: 'Anonymous sessions', copy: 'Runs expire after 30 minutes. No account is required.', wide: true },
-        ].map(({ Icon, label, copy, wide }) => (
-          <div key={label} className={panel + (wide ? ' lg:col-span-2' : '')}><Icon className="mb-4 text-[#91bcff]" size={22} aria-hidden="true"/><h3 className="font-semibold">{label}</h3><p className="mt-2 text-sm text-[#bac9e0]">{copy}</p></div>
-        ))}
+      <div className="mt-8">
+        <h3 className="text-xl font-semibold">Explore the laboratory</h3>
+        <p className="mt-2 mb-4 text-sm text-[#bac9df]">Drag a card’s grip to rearrange it or use its corner handle to resize. Both controls work with arrow keys.</p>
+        <WidgetGrid className="tf-widget-grid" items={features} motionDisabled={!active} rowHeight={148} />
       </div>
     </section>
     <section id="challenge" className={`${section} pt-0 sm:pt-0`}><div className={`${panel} relative overflow-hidden border-[#e7aa82]/35`}><Crosshair className="absolute top-5 right-5 text-[#edac7d]" size={25}/><p className={eyebrow}>Official challenge</p><h2 className={title}>Binary Search</h2><p className={`${body} mt-4`}>Explain how Binary Search finds the target in the official Concept Card exercise, with up to three learner turns.</p><button className={`${startButton} mt-7`} disabled={!interactive} onClick={() => onStart('binary-search')}>Enter the official challenge <ArrowRight size={17}/></button></div></section>
