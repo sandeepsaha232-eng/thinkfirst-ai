@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 }
 
 export default function HomePage() {
-  return <ThinkFirst />
+  return <ThinkFirst arena={process.env.THINKFIRST_DISABLE_PRACTICE !== '1'} />
 }

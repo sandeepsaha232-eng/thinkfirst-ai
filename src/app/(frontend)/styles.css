@@ -1,5 +1,64 @@
 @import "tailwindcss";
 
+@keyframes tf-hover {
+  0%, 100% { transform: translateY(3px); }
+  50% { transform: translateY(-9px); }
+}
+
+@keyframes tf-orbit {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tf-blink {
+  0%, 44%, 49%, 100% { transform: scaleY(1); }
+  46% { transform: scaleY(.13); }
+}
+
+@keyframes tf-core {
+  0%, 100% { opacity: .7; }
+  50% { opacity: 1; }
+}
+
+.tf-product .tf-nova-eyes,
+.tf-product .tf-orbit-mark,
+.tf-product .tf-nova-rings {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.tf-nova[data-state="listening"] .tf-nova-eyes { filter: drop-shadow(0 0 6px #6ddeff); }
+.tf-nova[data-state="hint"] .tf-nova-body { rotate: -3deg; }
+.tf-nova[data-state="clarifying"] .tf-nova-body { rotate: 3deg; }
+.tf-nova[data-state="encouraging"] .tf-nova-rings { opacity: .55; }
+.tf-nova[data-state="celebrating"] { filter: drop-shadow(0 0 19px #f69f5f91); }
+.tf-nova[data-state="solution"] .tf-nova-rings { filter: drop-shadow(0 0 4px #76bcff); }
+.tf-nova[data-state="complete"] .tf-nova-core { opacity: .85; }
+.tf-nova[data-state="offline"] { filter: saturate(.45); }
+.tf-nova[data-state="offline"] .tf-nova-eyes { opacity: .62; }
+.tf-nova[data-state="offline"] .tf-nova-core { opacity: .49; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tf-product[data-motion="on"] .tf-nova-body { animation: tf-hover 5s ease-in-out infinite; }
+  .tf-product[data-motion="on"] .tf-nova-eyes { animation: tf-blink 7s linear infinite; }
+  .tf-product[data-motion="on"] .tf-nova-rings { animation: tf-orbit 30s linear infinite; }
+  .tf-product[data-motion="on"] .tf-orbit-mark { animation: tf-orbit 20s linear infinite; }
+  .tf-product[data-motion="on"] .tf-scroll-cue svg { animation: tf-hover 2.3s ease-in-out infinite; }
+  .tf-product[data-motion="on"] .tf-nova[data-state="evaluating"] .tf-nova-core { animation: tf-core .65s ease-in-out infinite; }
+  .tf-product[data-motion="on"] .tf-nova[data-state="evaluating"] .tf-nova-rings { animation-duration: 7s; }
+  .tf-product[data-motion="on"] .tf-nova[data-state="celebrating"] .tf-nova-body { animation-duration: 1.7s; }
+  .tf-product[data-motion="on"] .tf-nova[data-state="offline"] .tf-nova-body { animation-play-state: paused; }
+}
+
+.tf-glint { box-shadow: 0 10px 30px #ff925b35, inset 0 1px #fff8; }
+.tf-product[data-contrast="high"] { background: #050a14; }
+.tf-product[data-contrast="high"] :is(section, button, textarea, select, input, article) { border-color: #8da9d4; }
+.tf-product[data-contrast="high"] :is(p, dd, dt, label, summary) { color: #e0ebff; }
+
+@media (min-width: 768px) {
+  .tf-constellation { position: relative; }
+  .tf-constellation::before { position: absolute; content: ''; inset: 17px 10% auto 16px; border-top: 1px dashed #6a9fd480; }
+}
+
 @keyframes thinkfirst-float {
   0%, 100% { transform: translate3d(-12px, 28px, 0) scale(.92); opacity: .42; }
   48% { transform: translate3d(26px, -47px, 0) scale(1.04); opacity: .92; }

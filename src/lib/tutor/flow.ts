@@ -1,5 +1,7 @@
 import type { Session, TurnType } from '../../app/(frontend)/session.ts'
-import { alternateExtension, checkpoints, clarification, extension, guidance, redirect, type Gap } from './card.ts'
+import { checkpoints, clarification, guidance, redirect, type Gap } from './card.ts'
+import { diagnosticConcepts, officialProblem, type ProblemId, type DiagnosticId } from './problems.ts'
+import { tutorCopy, type Locale } from './tutor-copy.ts'
 import { TutorFailure, type Evaluation, type Tutor } from './provider.ts'
 
 type RequestRecord = { id: string; fingerprint: string }
@@ -11,6 +13,9 @@ export type RunState = {
   attempts: string[]
   priorHints: string[]
   lastGap?: Gap
+  lastEvidence?: Evaluation
+  problemId?: ProblemId
+  locale?: Locale
   disclosed: boolean
 }
 export type Move = { kind: 'answer'; input: string } | { kind: 'solution' }
@@ -20,18 +25,18 @@ const directSolution = /^(?:(?:please |(?:can|could|would|will) you (?:please )?
 const offlineNextStep = 'Trace the same exercise again and record the bounds, midpoint, value, and decision in each row.'
 const prefixes = { none: '', start: 'Start here. ', focus: 'Focus on this step. ', revisit: 'Revisit your trace. ' }
 
-export function begin(sessionId: string, owner: string): RunState {
+export function begin(sessionId: string, owner: string, problemId: ProblemId = officialProblem.id, locale: Locale = 'en'): RunState {
   return {
-    owner, seen: [], attempts: [], priorHints: [], disclosed: false,
+    owner, problemId, locale, seen: [], attempts: [], priorHints: [], disclosed: false,
     session: {
-      sessionId,
+      sessionId, problemId, locale,
       status: 'active',
       provider: 'primary',
       responseType: 'start',
       turnsUsed: 0,
       hintsUsed: 0,
       clarificationsUsed: 0,
-      messages: [{ id: 'welcome', role: 'tutor', text: 'Try the practice problem in your own words, or ask for a hint.' }],
+      messages: [{ id: 'welcome', role: 'tutor', text: tutorCopy[locale].welcome }],
     },
   }
 }
@@ -40,6 +45,8 @@ export function view(state: RunState): Session {
   const active = state.session.status === 'active'
   return {
     ...state.session,
+    problemId: state.problemId ?? officialProblem.id,
+    locale: state.locale ?? 'en',
     hintLimit: state.session.clarificationsUsed ? 1 : 2,
     allowed: { answer: active, solution: active || state.disclosed },
   }
@@ -52,7 +59,8 @@ function normalise(input: string) {
 
 function grounded(input: string, evaluation: Evaluation, attempts: string[]) {
   const documents = [...attempts, input].map(normalise)
-  if (evaluation.evidence.some(quote => !documents.some(doc => doc.includes(normalise(quote))))) {
+  const quotes = [...evaluation.evidence, ...(evaluation.conceptEvidence ?? []).map(item => item.quote)]
+  if (quotes.some(quote => !documents.some(doc => doc.includes(normalise(quote))))) {
     throw new TutorFailure('invalid')
   }
   return evaluation
@@ -97,6 +105,7 @@ function finish(
   explicit = false,
 ) {
   const session = state.session
+  const copy = tutorCopy[state.locale ?? 'en']
   const hints = session.hintsUsed > 0
   const gap = evaluation?.gap !== 'unspecified' && evaluation?.gap ? evaluation.gap : state.lastGap
   const observedGap = gap && gap !== 'unspecified' ? guidance[gap].label : undefined
@@ -106,19 +115,32 @@ function finish(
         : 'The run ended before you demonstrated the complete search trace.'
     : hints ? 'Your reasoning accounted for the bounds, midpoint comparisons, boundary changes, target index, and inspection count after receiving guidance.'
       : 'Your reasoning accounted for the starting bounds, each midpoint and boundary change, the target index, and the inspection count before any hint.'
+  const activeAssessment = evaluation ?? state.lastEvidence
+  const demonstrated = new Set<DiagnosticId>(activeAssessment?.evidence.length ? activeAssessment.demonstratedCheckpoints : [])
+  for (const item of activeAssessment?.conceptEvidence ?? []) demonstrated.add(item.concept)
+  const practiceFocus: DiagnosticId | undefined = gap === 'linear' ? 'direction' : diagnosticConcepts.find(([id]) => id === gap)?.[0]
+  const diagnostic = diagnosticConcepts.map(([id]) => ({ id, status: demonstrated.has(id) ? 'demonstrated' as const : practiceFocus === id ? 'needs-practice' as const : 'insufficient' as const }))
+  const nextProblemId: ProblemId = !disclosed && !observedGap ? 'absent' : practiceFocus === 'index' || practiceFocus === 'result' ? 'first'
+    : practiceFocus === 'termination' ? 'absent' : practiceFocus === 'updates' || practiceFocus === 'direction' ? 'last' : 'easy'
   const nextStep = observedGap && gap
-    ? guidance[gap].next
-    : disclosed ? offlineNextStep : evaluation?.nextStep === 'last_item' ? alternateExtension : extension
+    ? gap === 'linear' ? 'In the next trace, list only the positions Binary Search checks, then compare them with a sequential scan.'
+      : nextProblemId === 'first' ? 'Search for the first item and distinguish the value from its zero-based index.'
+        : nextProblemId === 'last' ? 'Search for the last item and record each boundary update and the discarded side.'
+          : nextProblemId === 'absent' ? 'Trace a search for an absent target and explain when the range becomes empty.'
+            : guidance[gap].next
+    : disclosed ? offlineNextStep : 'Trace a search for an absent target and explain when the range becomes empty.'
 
   session.status = 'complete'
   state.disclosed = disclosed
   session.assessment = {
     label: disclosed ? 'Getting Started' : hints ? 'Developing' : 'Demonstrated Understanding',
-    summary, nextStep, ...(observedGap ? { observedGap } : {}),
+    summary: copy.summary?.[disclosed ? 2 : hints ? 1 : 0] ?? summary,
+    nextStep: copy.next?.[nextProblemId === 'absent' ? 1 : 0] ?? nextStep, diagnostic, nextProblemId,
+    ...(observedGap ? { observedGap } : {}),
   }
   return append(state, disclosed ? 'solution' : 'summary', disclosed
-    ? `${redirected ? 'This exercise asks for a Binary Search trace. ' : ''}Review the worked solution below.`
-    : 'Your trace is complete. Here’s your understanding summary.')
+    ? copy.solution ?? `${redirected ? 'This exercise asks for a Binary Search trace. ' : ''}Review the worked solution below.`
+    : copy.completed)
 }
 
 export async function advance(previous: RunState, move: Move, tutor: Tutor): Promise<RunState> {
@@ -127,6 +149,8 @@ export async function advance(previous: RunState, move: Move, tutor: Tutor): Pro
   }
   const state = structuredClone(previous)
   const session = state.session
+  const locale = state.locale ?? 'en'
+  const copy = tutorCopy[locale]
   const turn = ++session.turnsUsed
   session.provider = 'primary'
   const input = move.kind === 'answer' ? move.input.trim() : 'Show Solution'
@@ -134,8 +158,8 @@ export async function advance(previous: RunState, move: Move, tutor: Tutor): Pro
 
   const text = normalise(input)
   const unsupported = !text || override.test(text)
-  if (unsupported) return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', redirect)
-  if (move.kind === 'solution' || directSolution.test(text.replace(/[.!?,;]+/gu, '').trim())) {
+  if (unsupported) return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', copy.redirect ?? redirect)
+  if (move.kind === 'solution' || /^(?:समाधान दिखाएँ|उत्तर दिखाएँ|সমাধান দেখান|উত্তর দেখান)[?.।!]?$/u.test(text) || directSolution.test(text.replace(/[.!?,;]+/gu, '').trim())) {
     return finish(state, true, undefined, false, true)
   }
 
@@ -145,23 +169,24 @@ export async function advance(previous: RunState, move: Move, tutor: Tutor): Pro
   let evaluation: Evaluation
   try {
     evaluation = grounded(input, await tutor(input, {
-      turn, hintsUsed: session.hintsUsed, clarificationUsed: session.clarificationsUsed > 0,
+      problemId: state.problemId, locale, turn, hintsUsed: session.hintsUsed, clarificationUsed: session.clarificationsUsed > 0,
       attempts: state.attempts, hints: state.priorHints, allowedResponses,
     }), state.attempts)
   } catch (error) {
-    if (!(error instanceof TutorFailure) || error.kind !== 'temporary') throw error
+    if (!(error instanceof TutorFailure) || error.kind !== 'temporary' || (state.problemId && state.problemId !== officialProblem.id) || locale !== 'en') throw error
     // During a verified outage, handle clear off-topic text without consuming a hint.
     if (!/\b(?:binary|search|array|target|bound|middle|mid\w*|low|high|index|range|half|element|sorted|compare|iteration|help|hint|inspect\w*|position|steps?|stuck|don.t know)\b|\d/iu.test(input)) {
       session.provider = 'fallback'
-      return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', redirect)
+      return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', copy.redirect ?? redirect)
     }
     evaluation = offline(input, state.attempts)
     session.provider = 'fallback'
   }
   if (evaluation.intent === 'off_topic' || evaluation.intent === 'injection') {
-    return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', redirect)
+    return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', copy.redirect ?? redirect)
   }
 
+  if (evaluation.evidence.length || evaluation.conceptEvidence?.length) state.lastEvidence = evaluation
   if (evaluation.correctness === 'correct') return finish(state, false, evaluation)
   state.attempts.push(input)
   if (evaluation.gap !== 'unspecified') state.lastGap = evaluation.gap
@@ -169,11 +194,11 @@ export async function advance(previous: RunState, move: Move, tutor: Tutor): Pro
   if (canClarify && evaluation.intent === 'attempt' && evaluation.correctness === 'missing'
     && evaluation.proposedResponseType === 'clarification') {
     session.clarificationsUsed = 1
-    return append(state, 'clarification', clarification)
+    return append(state, 'clarification', copy.clarification ?? clarification)
   }
 
   const tier = session.hintsUsed === 0 ? 0 : 1
-  const message = prefixes[evaluation.hintOpening] + guidance[evaluation.gap].hint[tier]
+  const message = copy.hints?.[evaluation.gap]?.[tier] ?? prefixes[evaluation.hintOpening] + guidance[evaluation.gap].hint[tier]
   state.priorHints.push(message)
   session.hintsUsed++
   return append(state, 'hint', message)

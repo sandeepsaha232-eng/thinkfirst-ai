@@ -3,6 +3,8 @@ import test from 'node:test'
 import { checkpoints } from '../src/lib/tutor/card.ts'
 import { createHandler } from '../src/lib/tutor/http.ts'
 import { gemini, TutorFailure } from '../src/lib/tutor/provider.ts'
+import { problems } from '../src/lib/tutor/problems.ts'
+import { reference } from '../src/lib/tutor/reference.ts'
 import { memoryStore, redisStore, runtimeStore } from '../src/lib/tutor/store.ts'
 
 const correct = 'low = 0, high = 8. Iteration 1: mid = 4, array[4] = 23, so low = 5. Iteration 2: mid = 6, array[6] = 38, so high = 5. Iteration 3: mid = 5, array[5] = 31, found at index 5. Three middle elements inspected.'
@@ -30,8 +32,8 @@ function mock(input) {
   return evaluation
 }
 
-function app(tutor = async input => mock(input), store = memoryStore()) {
-  const services = { tutor, store, secret: 'test-only-secret', env: {} }
+function app(tutor = async input => mock(input), store = memoryStore(), env = {}) {
+  const services = { tutor, store, secret: 'test-only-secret', env }
   const handlers = Object.fromEntries(['start', 'message', 'solution'].map(endpoint => [endpoint, createHandler(endpoint, services)]))
   return {
     async call(endpoint, body, cookie, headers) {
@@ -50,8 +52,8 @@ function app(tutor = async input => mock(input), store = memoryStore()) {
   }
 }
 
-async function start(api, requestId) {
-  const result = await api.call('start', { problemId: 'binary-search', ...(requestId ? { requestId } : {}) })
+async function start(api, requestId, problemId = 'binary-search', locale) {
+  const result = await api.call('start', { problemId, ...(locale ? { locale } : {}), ...(requestId ? { requestId } : {}) })
   assert.equal(result.status, 200)
   const { sessionId } = result.body.session
   return {
@@ -329,4 +331,81 @@ test('Redis adapter uses one atomic compare-and-swap with expiry preservation', 
   assert.match(commands[1][0], /KEEPTTL/u)
   assert.deepEqual(commands[1].slice(1), [['test'], ['{"turn":0}', '{"turn":1}']])
   await assert.rejects(runtimeStore({ NODE_ENV: 'production' }), /shared session store/u)
+})
+
+test('all catalog references match an independent index lookup and follow shrinking bounds', () => {
+  for (const problem of problems) {
+    const expected = problem.values.findIndex(value => value === problem.target)
+    const answer = reference(problem.id)
+    assert.equal(answer.finalIndex, expected, problem.id)
+    let low = 0
+    let high = problem.values.length - 1
+    for (const step of answer.steps) {
+      assert.deepEqual([step.low, step.high, step.mid], [low, high, Math.floor((low + high) / 2)], problem.id)
+      const value = problem.values[step.mid]
+      if (value < problem.target) low = step.mid + 1
+      else if (value > problem.target) high = step.mid - 1
+    }
+    if (expected === -1) assert.ok(low > high, problem.id)
+    else assert.equal(answer.steps.at(-1).mid, expected, problem.id)
+  }
+})
+
+test('practice begins without a reference and can reveal a zero-comparison run', async () => {
+  const run = await start(app(), undefined, 'empty')
+  assert.equal(run.result.body.session.problemId, 'empty')
+  assert.equal(run.result.body.steps, null)
+  assert.equal(run.result.body.conclusion, undefined)
+  const response = await run.solution()
+  counters(response, 1, 0, 'solution')
+  assert.deepEqual(response.body.steps, [])
+  assert.match(response.body.conclusion, /0 midpoint inspections/)
+})
+
+test('a start request cannot switch its immutable problem or language during retry', async () => {
+  const api = app()
+  const id = crypto.randomUUID()
+  await start(api, id, 'easy', 'en')
+  assert.equal((await api.call('start', { requestId: id, problemId: 'hard' })).status, 409)
+  assert.equal((await api.call('start', { requestId: id, problemId: 'easy', locale: 'hi' })).status, 409)
+})
+
+test('practice toggle disables extensions while the official challenge stays available', async () => {
+  const api = app(undefined, undefined, { THINKFIRST_DISABLE_PRACTICE: '1' })
+  assert.equal((await api.call('start', { problemId: 'empty' })).status, 400)
+  assert.equal((await start(api)).result.status, 200)
+})
+
+test('locale is selected per run and hint policy remains the same', async () => {
+  const api = app()
+  const hindi = await start(api, undefined, 'binary-search', 'hi')
+  const bengali = await start(api, undefined, 'binary-search', 'bn')
+  for (const [run, script] of [[hindi, /[ऀ-ॿ]/u], [bengali, /[ঀ-৿]/u]]) {
+    assert.match(run.result.body.session.messages[0].text, script)
+    const hint = await run.answer(trace)
+    counters(hint, 1, 1, 'hint')
+    assert.match(hint.body.session.messages.at(-1).text, script)
+  }
+  assert.equal((await api.call('start', { problemId: 'binary-search', locale: 'unknown' })).status, 400)
+})
+
+test('reasoning diagnostics remain private until completion and require grounded quotes', async () => {
+  const input = 'The array must be sorted. The first mid is 4.'
+  const tutor = async () => ({
+    ...mock(partial), evidence: ['The first mid is 4.'],
+    conceptEvidence: [{ concept: 'sorted', quote: 'The array must be sorted.' }],
+  })
+  const run = await start(app(tutor))
+  const pending = await run.answer(input)
+  assert.equal(pending.body.session.assessment, undefined)
+  assert.equal(pending.body.steps, null)
+  const done = await run.solution()
+  const { diagnostic, nextProblemId } = done.body.session.assessment
+  assert.ok(diagnostic.some(item => item.id === 'sorted' && item.status === 'demonstrated'))
+  assert.ok(diagnostic.some(item => item.id === 'count' && item.status === 'insufficient'))
+  assert.equal(nextProblemId, 'last')
+  const fabricated = await start(app(async () => ({
+    ...mock(partial), conceptEvidence: [{ concept: 'direction', quote: 'I eliminated the left range.' }],
+  })))
+  assert.equal((await fabricated.answer(input)).body.error, 'provider_response')
 })

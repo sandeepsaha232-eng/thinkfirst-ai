@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ArrowDown, ArrowLeft, ArrowRight, AudioLines, Braces, Compass, Crosshair, Eye, Layers3, Lightbulb, Pause, Play, RotateCcw, Sparkles, Telescope } from 'lucide-react'
-import Atmosphere from './atmosphere'
+import { ArrowDown, ArrowLeft, ArrowRight, Braces, Compass, Crosshair, Eye, Layers3, Lightbulb, Menu, Pause, Play, RotateCcw, Sparkles, Telescope, Volume2 } from 'lucide-react'
+import ProductHome, { destinations, startButton } from './product-home'
+import Nova, { OrbitMark, type NovaState } from './nova'
+import { diagnosticConcepts, findProblem, officialProblem, type ProblemId } from '@/lib/tutor/problems'
+import type { Locale } from '@/lib/tutor/tutor-copy'
 import BubbleField from './bubble-field'
 import TraceBuilder from './trace-builder'
-import { post, readings, target, SessionError, type Pointers, type Session, type Step } from './session'
+import { post, SessionError, type Pointers, type Session, type Step } from './session'
 
 const glass = 'rounded-3xl border border-white/10 bg-[linear-gradient(145deg,#171e31f5,#0d1322f5)] shadow-[0_18px_60px_#0005]'
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 px-3.5 text-sm font-medium text-[#e1e7f2] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:text-[#a4adbf] disabled:hover:bg-transparent'
@@ -20,11 +23,12 @@ function Card({ title, icon, children }: { title: string; icon: ReactNode; child
   </section>
 }
 
-function ArrayView({ pointers }: { pointers?: Pointers }) {
+function ArrayView({ pointers, values }: { pointers?: Pointers; values: readonly number[] }) {
   const markers = pointers ? [['Low', pointers.low, 'text-[#8ebcff]'], ['Mid', pointers.mid, 'text-[#ffac7a]'], ['High', pointers.high, 'text-[#b6c7f4]']] as const : []
-  return <ol aria-label={pointers ? 'Sorted array with search pointers' : 'Sorted practice array'} className="grid grid-cols-9 gap-1 sm:gap-2">
-    {readings.map((value, i) => <li key={value} className="min-w-0 text-center">
-      <div className={`flex h-10 items-center justify-center rounded-lg border font-mono text-sm font-medium shadow-inner sm:h-14 sm:rounded-xl sm:text-lg ${i === pointers?.mid ? 'border-[#f79458]/70 bg-[#3a241e] text-[#ffba91]' : 'border-[#8ebcff]/20 bg-[linear-gradient(145deg,#232d48,#121a2e)] text-[#eef3ff]'}`}>{value}</div>
+  if (values.length === 0) return <p className={muted}>The array is empty.</p>
+  return <ol aria-label={pointers ? 'Sorted array with search pointers' : 'Sorted practice array'} className="flex flex-wrap gap-1.5 sm:gap-2">
+    {values.map((value, i) => <li key={value} className="min-w-8 flex-1 basis-8 text-center sm:basis-10">
+      <div className={`flex h-10 items-center justify-center rounded-lg border font-mono text-sm font-medium shadow-inner sm:h-14 sm:rounded-xl sm:text-lg ${i === pointers?.mid ? 'border-[#f79458]/70 bg-[#3a241e] text-[#ffba91]' : pointers && (i < pointers.low || i > pointers.high) ? 'border-white/10 bg-[#111a2b] text-[#9bacca] opacity-60' : 'border-[#8ebcff]/20 bg-[linear-gradient(145deg,#232d48,#121a2e)] text-[#eef3ff]'}`}>{value}</div>
       <div className="mt-1 font-mono text-xs text-[#aeb8cc]" aria-label={`Index ${i}`}>{i}</div>
       <div className="mt-1 grid justify-items-center">
         {markers.filter(([, index]) => i === index).map(([label, , color]) => <span key={label} className={`text-xs font-semibold ${color}`}><ArrowDown aria-hidden="true" className="mx-auto size-3" />{label}</span>)}
@@ -33,25 +37,65 @@ function ArrayView({ pointers }: { pointers?: Pointers }) {
   </ol>
 }
 
-function Replay({ steps }: { steps: Step[] }) {
+function Replay({ steps, values, conclusion, onPlay }: {
+  steps: Step[]; values: readonly number[]; conclusion?: string; onPlay: (isPlaying: boolean) => void
+}) {
   const [index, setIndex] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1)
   const current = steps[index]
+  useEffect(() => { onPlay(playing); return () => onPlay(false) }, [playing, onPlay])
+  useEffect(() => {
+    if (!playing || index >= steps.length) return
+    const tick = window.setTimeout(() => {
+      if (index >= steps.length - 1) setPlaying(false)
+      else setIndex(index + 1)
+    }, 1800 / speed)
+    return () => window.clearTimeout(tick)
+  }, [index, playing, speed, steps.length])
+  function seek(to: number) { setPlaying(false); setIndex(to) }
   return <Card title="Solution replay" icon={<Layers3 size={18} className="text-[#8ebcff]" />}>
-    <ArrayView pointers={current} />
-    <p className={`${muted} my-4`} aria-live="polite">Step {index + 1} of {steps.length}. {current.explanation}</p>
-    <div className="flex flex-wrap gap-2">
-      <button className={secondary} disabled={!index} onClick={() => setIndex(i => i - 1)}><ArrowLeft size={16} /> Previous</button>
-      <button className={secondary} disabled={index === steps.length - 1} onClick={() => setIndex(i => i + 1)}>Next <ArrowRight size={16} /></button>
-      <button className={secondary} disabled={!index} onClick={() => setIndex(0)}><RotateCcw size={16} /> Replay</button>
-    </div>
+    <ArrayView pointers={current} values={values}/>
+    {current && <p className={muted + ' my-4'} aria-live="polite">Step {index + 1} of {steps.length}. {current.explanation}</p>}
+    {conclusion && <p className="my-4 font-semibold text-[#ffc396]">{conclusion}</p>}
+    {!!steps.length && <>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={secondary} disabled={!index} onClick={() => seek(index - 1)}><ArrowLeft size={16} /> Previous</button>
+        <button className={secondary} disabled={index === steps.length - 1} onClick={() => seek(index + 1)}>Next <ArrowRight size={16} /></button>
+        <button className={secondary} onClick={() => { if (!playing && index === steps.length - 1) setIndex(0); setPlaying(!playing) }}>{playing ? 'Pause' : 'Play'}</button>
+        <button className={secondary} onClick={() => seek(0)}><RotateCcw size={16} /> Restart</button>
+        <label className={muted}>Playback speed <select className="ml-1 rounded border border-white/20 bg-[#121b2e] p-2" value={speed} onChange={event => setSpeed(Number(event.target.value))}><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label>
+      </div>
+      <div className="mt-5 overflow-x-auto"><table className="w-full text-left text-sm">
+        <caption className="mb-2 text-left font-semibold">Worked solution</caption>
+        <thead><tr>{['Low', 'High', 'Mid', 'Value', 'Decision'].map(label => <th scope="col" key={label} className="p-2">{label}</th>)}</tr></thead>
+        <tbody>{steps.map((step, row) => <tr key={row} className={'border-t border-white/10 ' + (index === row ? 'bg-[#355782]/40' : '')}>
+          <td className="p-2">{step.low}</td><td className="p-2">{step.high}</td><td className="p-2">{step.mid}</td><td className="p-2">{values[step.mid]}</td><td className="p-2">{step.explanation}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </>}
   </Card>
 }
 
-export default function ThinkFirst() {
+export default function ThinkFirst({ arena }: { arena: boolean }) {
   const reduced = useReducedMotion()
   const [workspace, setWorkspace] = useState(false)
   const [paused, setPaused] = useState(false)
-  const [introFinished, setIntroFinished] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const [contrast, setContrast] = useState(false)
+  const [visible, setVisible] = useState(true)
+  const [typing, setTyping] = useState(false)
+  const [replaying, setReplaying] = useState(false)
+  const [problemId, setProblemId] = useState<ProblemId>('binary-search')
+  const [locale, setLocale] = useState<Locale>('en')
+  const [conclusion, setConclusion] = useState<string>()
+  const [speaking, setSpeaking] = useState<string>()
+  const [speechSupported, setSpeechSupported] = useState(false)
+  const [speechNotice, setSpeechNotice] = useState('')
+  const failed = useRef<{ endpoint: 'start' | 'message' | 'solution'; learnerMessage: string; selected: ProblemId; language: Locale } | null>(null)
+  const navigationTarget = useRef<string | null>(null)
+  const problem = findProblem(problemId) ?? officialProblem
   const [session, setSession] = useState<Session>()
   const [steps, setSteps] = useState<Step[]>()
   const [reasoning, setReasoning] = useState('')
@@ -64,22 +108,36 @@ export default function ThinkFirst() {
   const focusHeading = useRef((node: HTMLHeadingElement | null) => node?.focus({ preventScroll: true })).current
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
+    if (workspace || !navigationTarget.current) return
+    const id = navigationTarget.current
+    navigationTarget.current = null
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
+    return () => cancelAnimationFrame(frame)
+  }, [workspace])
+  useEffect(() => {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
   }, [session])
   useEffect(() => {
-    const timer = window.setTimeout(() => setIntroFinished(true), 8500)
-    return () => window.clearTimeout(timer)
+    const changed = () => setVisible(!document.hidden)
+    changed()
+    setSpeechSupported('speechSynthesis' in window)
+    document.addEventListener('visibilitychange', changed)
+    return () => {
+      document.removeEventListener('visibilitychange', changed)
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    }
   }, [])
 
-  async function run(endpoint: 'start' | 'message' | 'solution', learnerMessage = reasoning) {
+  async function run(endpoint: 'start' | 'message' | 'solution', learnerMessage = reasoning, selected = problemId, language = locale) {
     if (request.current || (endpoint !== 'start' && !session)) return
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 27000)
     request.current = controller
     setError(undefined)
+    failed.current = null
     setPending(endpoint === 'start' ? 'Starting your run…' : endpoint === 'solution' ? 'Opening the worked solution…' : 'Waiting for your tutor…')
     try {
-      const body = endpoint === 'start' ? { problemId: 'binary-search' }
+      const body = endpoint === 'start' ? { problemId: selected, locale: language }
         : { sessionId: session?.sessionId, ...(endpoint === 'message' ? { action: 'answer', learnerMessage } : {}) }
       const signature = JSON.stringify([endpoint, body])
       const id = retry.current?.signature === signature ? retry.current.id : crypto.randomUUID()
@@ -89,6 +147,12 @@ export default function ThinkFirst() {
       setSession(result.session)
       retry.current = null
       setSteps(result.steps)
+      setConclusion(result.conclusion)
+      setTyping(false)
+      if (endpoint === 'start') {
+        setProblemId(result.session.problemId ?? selected)
+        setLocale(result.session.locale ?? language)
+      }
       if (result.session.status === 'redirect') {
         setSteps(undefined)
         setError(new SessionError('This run can’t continue. Start a new run to return to the exercise.', 'redirect'))
@@ -99,6 +163,7 @@ export default function ThinkFirst() {
     } catch (cause) {
       const issue = cause instanceof SessionError ? cause : new SessionError('Couldn’t reach the tutor. Please try again.', 'unavailable')
       if (issue.kind === 'redirect') { setSession(undefined); setSteps(undefined); retry.current = null }
+      if (issue.kind !== 'redirect') failed.current = { endpoint, learnerMessage, selected, language }
       setError(issue)
     } finally {
       window.clearTimeout(timeout)
@@ -106,6 +171,54 @@ export default function ThinkFirst() {
       setPending(undefined)
     }
   }
+  function start(selected: ProblemId, language = locale) {
+    if (request.current) return
+    if (selected !== 'binary-search' && !arena) return
+    if (selected !== problemId || language !== locale) {
+      setSession(undefined)
+      setSteps(undefined)
+      setConclusion(undefined)
+      setReasoning('')
+      insertedTrace.current = ''
+    }
+    if (speechSupported) window.speechSynthesis.cancel()
+    setSpeaking(undefined)
+    setSpeechNotice('')
+    setProblemId(selected)
+    setLocale(language)
+    setWorkspace(true)
+    setMenu(false)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    void run('start', '', selected, language)
+  }
+
+  function navigate(id: string) {
+    setMenu(false)
+    if (!workspace || id === 'insights' && session?.assessment) return
+    navigationTarget.current = id
+    setWorkspace(false)
+  }
+
+  function speak(id: string, words: string) {
+    if (!speechSupported) return
+    const engine = window.speechSynthesis
+    engine.cancel()
+    if (speaking === id) { setSpeaking(undefined); return }
+    const language = (session?.locale ?? locale)
+    const utterance = new SpeechSynthesisUtterance(words)
+    utterance.lang = ({ en: 'en-US', hi: 'hi-IN', bn: 'bn-IN' })[language]
+    const voices = engine.getVoices()
+    if (!voices.length && language !== 'en') { setSpeechNotice('This browser has no voice for the tutor language.'); setSpeaking(undefined); return }
+    const voice = voices.find(item => item.lang.toLowerCase().startsWith(language))
+    if (voices.length && !voice) { setSpeechNotice('This browser has no voice for the tutor language.'); setSpeaking(undefined); return }
+    if (voice) utterance.voice = voice
+    utterance.onend = () => setSpeaking(current => current === id ? undefined : current)
+    utterance.onerror = () => { setSpeaking(current => current === id ? undefined : current); setSpeechNotice('The browser could not play this message.') }
+    setSpeechNotice('')
+    setSpeaking(id)
+    engine.speak(utterance)
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (session?.allowed.answer) void run('message')
@@ -121,48 +234,48 @@ export default function ThinkFirst() {
     setReasoning(draft)
     return true
   }
-  const motionOff = !!reduced || paused
+  const motionOff = !!reduced || paused || focus || !visible
+  const novaState: NovaState = error ? 'offline' : pending ? 'evaluating' : replaying ? 'solution' : typing ? 'listening' :
+    ({ start: 'welcome', hint: 'hint', clarification: 'clarifying', redirect: 'encouraging', summary: 'celebrating', solution: 'complete' } as const)[session?.responseType ?? 'start']
   const live = session?.status === 'active'
   const ready = !pending && live
   const allowAnswer = !!(live && session?.allowed.answer)
 
-  return <div className="relative isolate min-h-dvh bg-[radial-gradient(ellipse_at_75%_10%,#1c284d,transparent_46%),radial-gradient(ellipse_at_4%_87%,#2e1b28,transparent_52%),linear-gradient(#080b14,#0c1121)] font-sans text-[#f1f4fa] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-4 [&_:focus-visible]:outline-[#8ebcff]">
+  return <div data-motion={motionOff ? 'off' : 'on'} data-contrast={contrast ? 'high' : undefined} className="tf-product relative isolate min-h-dvh bg-[radial-gradient(ellipse_at_75%_10%,#1c284d,transparent_46%),radial-gradient(ellipse_at_4%_87%,#2e1b28,transparent_52%),linear-gradient(#080b14,#0c1121)] font-sans text-[#f1f4fa] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-4 [&_:focus-visible]:outline-[#8ebcff]">
     {workspace && <BubbleField active={!motionOff} quiet />}
-    <header className="relative z-20 border-b border-white/10 bg-[#0b0d16]/75 backdrop-blur">
-      <div className="mx-auto flex min-h-[72px] max-w-[1320px] items-center justify-between gap-3 px-4 sm:px-8">
-        <div className="flex items-center gap-3 text-lg font-semibold tracking-tight">
-          <span className="grid size-10 place-items-center rounded-xl border border-[#ff9859]/40 bg-[#ff9859]/10 text-[#ffa774]"><AudioLines size={22}/></span>
-          ThinkFirst <span className="-ml-2 text-[#ffa774]">AI</span>
-        </div>
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b1020]/85 backdrop-blur-xl">
+      <div className="mx-auto flex min-h-[66px] max-w-[1460px] items-center justify-between gap-3 px-4 sm:px-7">
+        <a href="#home" onClick={() => navigate('home')} className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"><OrbitMark className="size-9 text-[#86baff]"/> <span>ThinkFirst <span className="text-[#ffb57e]">AI</span></span></a>
+        <nav aria-label="Main navigation" className="hidden items-center gap-4 xl:flex">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={() => navigate(id)} className="text-sm text-[#c2cfe4] hover:text-white">{label}</a>)}</nav>
         <div className="flex items-center gap-2">
-          {!reduced && <button className={secondary} aria-label={paused ? 'Resume background animation' : 'Pause background animation'} onClick={() => setPaused(value => !value)}>{paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}<span className={workspace ? 'hidden sm:inline' : undefined}>{paused ? 'Resume motion' : 'Pause motion'}</span></button>}
-          {workspace && <button className={secondary} disabled={!!pending} onClick={() => void run('start')}><RotateCcw size={16} aria-hidden="true" /> <span>Start New Run</span></button>}
+          {!workspace && !reduced && <button type="button" className={secondary + ' px-2.5'} aria-label={paused ? 'Resume motion' : 'Pause motion'} aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? <Play size={16}/> : <Pause size={16}/>}</button>}
+          {!workspace && <button type="button" className={startButton + ' hidden min-h-10 sm:inline-flex'} onClick={() => start('binary-search')}>Start Learning</button>}
+          {workspace && <button type="button" className={secondary} disabled={!!pending} onClick={() => start(problemId)}>Start New Run</button>}
+          <button type="button" className={secondary + ' xl:hidden'} aria-label="Navigation menu" aria-expanded={menu} aria-controls="tf-mobile-nav" onClick={() => setMenu(!menu)}><Menu size={18}/></button>
         </div>
       </div>
+      {menu && <nav id="tf-mobile-nav" aria-label="Mobile navigation" className="grid grid-cols-2 gap-2 border-t border-white/10 px-4 py-4 xl:hidden">{destinations.map(([label,id]) => <a key={id} href={'#'+id} onClick={() => navigate(id)} className="rounded-lg p-2 text-sm hover:bg-white/10">{label}</a>)}<button type="button" className={startButton + ' min-h-10'} onClick={() => start('binary-search')}>Start Learning</button></nav>}
     </header>
-    <AnimatePresence mode="wait">
-    {!workspace ? <motion.main key="intro" exit={{opacity:0}} transition={{duration:motionOff ? 0 : .25}} className="relative isolate flex min-h-[calc(100dvh-73px)] items-center overflow-hidden bg-[radial-gradient(ellipse_at_78%_38%,#142a56,transparent_50%),radial-gradient(ellipse_at_65%_80%,#472314,transparent_50%)]">
-      <Atmosphere active={!motionOff && !introFinished} />
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#080a10_5%,#080a10df_35%,#080a1033_80%),linear-gradient(0deg,#080a10,transparent_26%)]"/>
-      <div className="pointer-events-none absolute inset-0 isolate"><BubbleField active={!motionOff} /></div>
-      <div className="relative mx-auto w-full max-w-[1320px] px-5 py-20 sm:px-8 lg:px-14">
-        <div className="max-w-[720px]">
-          <h1 className="text-[clamp(3.15rem,9vw,7.5rem)] font-semibold leading-[.98] tracking-[-.075em]">
-            {['Teach,', 'Don’t', 'Tell'].map((word, index) => <span key={word}>{index ? ' ' : ''}<motion.span initial={motionOff ? false : {opacity:0,y:23}} animate={{opacity:1,y:0}} transition={{delay:motionOff ? 0 : .38 + index * .14,duration:motionOff ? 0 : .55}} className={`inline-block ${index ? 'text-[#ffa774] [text-shadow:0_0_34px_#ff98594d]' : ''}`}>{word}</motion.span></span>)}
-          </h1>
-          <motion.div initial={motionOff ? false : {opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{delay:motionOff ? 0 : .72}}>
-            <p className="mt-7 max-w-[450px] text-base leading-relaxed text-[#c2ccdf] sm:text-lg">Learn Binary Search by explaining your reasoning. Your tutor asks questions and offers hints without giving away the answer.</p>
-            <button className={`${primary} mt-8 min-h-12 px-5`} onClick={() => { setWorkspace(true); void run('start') }}>Begin Learning <ArrowRight size={18}/></button>
-          </motion.div>
-        </div>
-      </div>
-    </motion.main> :
+    <AnimatePresence>
+    {!workspace ? <ProductHome key="home" active={!motionOff} arena={arena} onStart={start}/> :
     <motion.main key="workspace" initial={motionOff ? false : {opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:motionOff ? 0 : .24}} className="mx-auto max-w-[1320px] px-4 py-8 sm:px-8 sm:py-12">
       <div className="mb-7">
-        <h1 ref={focusHeading} tabIndex={-1} className="text-4xl font-semibold tracking-[-.05em] sm:text-5xl">Binary Search</h1>
+        <p className="mb-2 text-sm text-[#a8c3ea]">Reasoning Laboratory</p>
+        <h1 ref={focusHeading} tabIndex={-1} className="text-4xl font-semibold tracking-[-.05em] sm:text-5xl">{problem.id === 'binary-search' ? 'Binary Search' : problem.title}</h1>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button className={secondary} type="button" aria-pressed={focus} onClick={() => setFocus(!focus)}>Focus mode</button>
+          {!reduced && <button className={secondary} type="button" aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? <Play size={14}/> : <Pause size={14}/>} {paused ? 'Resume motion' : 'Pause motion'}</button>}
+          <button className={secondary} type="button" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>High contrast</button>
+          <label className={muted}>Tutor language <select aria-label="Tutor language (starts a new run)" className="ml-1 rounded-lg border border-white/20 bg-[#121b2e] p-2" disabled={!!pending} value={locale} onChange={event => start(problemId, event.target.value as Locale)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select></label>
+        </div>
       </div>
       {pending && <p role="status" className="mb-4 rounded-lg border border-[#8ebcff]/30 bg-[#132543] px-4 py-3 text-sm">{pending}</p>}
-      {error && <p role="alert" className="mb-4 rounded-lg border border-[#ff9859]/35 bg-[#2a1a17] px-4 py-3 text-sm"><strong>{error.kind === 'redirect' ? 'Session ended' : error.kind === 'unavailable' ? 'Tutor unavailable' : 'Unable to continue'}:</strong> {error.message}</p>}
+      {error && <p role="alert" className="mb-4 rounded-lg border border-[#ff9859]/35 bg-[#2a1a17] px-4 py-3 text-sm"><strong>{error.kind === 'redirect' ? 'Session ended' : error.kind === 'unavailable' ? 'Tutor unavailable' : 'Unable to continue'}:</strong> {error.message}
+        {failed.current && <button type="button" className={secondary + ' ml-3 min-h-8'} onClick={() => {
+          const previous = failed.current
+          if (previous) void run(previous.endpoint, previous.learnerMessage, previous.selected, previous.language)
+        }}>Retry</button>}
+      </p>}
       {session?.provider === 'fallback' && <p role="status" className="mb-4 rounded-lg border border-[#8ebcff]/30 bg-[#132543] px-4 py-3 text-sm">Gemini was temporarily unavailable. This reply used the rule-based fallback.</p>}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(300px,1fr)]">
         <div className="grid min-w-0 gap-5">
@@ -170,11 +283,11 @@ export default function ThinkFirst() {
             <div className="mb-5 flex items-start justify-between gap-3 sm:mb-7">
               <div>
                 <p className="mb-2 text-xs font-semibold text-[#b9d2ff]">Practice challenge</p>
-                <h2 id="challenge-heading" className="max-w-xl text-[clamp(1.55rem,4vw,2.8rem)] leading-[1.1] font-semibold tracking-[-.045em]">How does Binary Search find <span className="text-[#ffbc94]">{target}</span>?</h2>
+                <h2 id="challenge-heading" className="max-w-xl text-[clamp(1.55rem,4vw,2.8rem)] leading-[1.1] font-semibold tracking-[-.045em]">How does Binary Search {problem.id === 'binary-search' ? 'find' : 'search for'} <span className="text-[#ffbc94]">{problem.target}</span>?</h2>
               </div>
               <Crosshair size={25} aria-hidden="true" className="mt-1 shrink-0 text-[#ffbc94] sm:mt-2" />
             </div>
-            <ArrayView />
+            <ArrayView values={problem.values}/>
             <details className={`${muted} mt-4`}>
               <summary className="cursor-pointer font-semibold text-[#e1e7f2]">Binary Search concept notes</summary>
               <p className="mt-2">Binary Search works on an ascending sorted array. Set low and high to the first and last indices. While low is at most high, calculate mid as the floor of (low + high) / 2.</p>
@@ -186,26 +299,30 @@ export default function ThinkFirst() {
             <form onSubmit={submit}>
               <TraceBuilder key={session?.sessionId} disabled={!ready || !allowAnswer} onInsert={addTrace} />
               <label htmlFor="reasoning" className={`${muted} mb-2 block`}>Include the starting bounds, each midpoint index and value, boundary changes, the final index, and the inspection count.</label>
-              <textarea id="reasoning" rows={4} maxLength={2000} disabled={!ready || !allowAnswer} aria-describedby="reasoning-privacy" value={reasoning} onChange={event => setReasoning(event.target.value)} placeholder="Describe your search strategy…" className="w-full resize-y rounded-lg border border-white/15 bg-[#090c15] p-3 text-base placeholder:text-[#aeb8cc] disabled:cursor-not-allowed" />
-              <p id="reasoning-privacy" className={`${muted} mt-1`}>Share only your reasoning. Leave out personal information.</p>
+              <textarea id="reasoning" rows={4} maxLength={2000} disabled={!ready || !allowAnswer} aria-describedby="reasoning-privacy" value={reasoning} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChange={event => setReasoning(event.target.value)} onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && ready) { event.preventDefault(); void run('message') } }} placeholder="Describe your search strategy…" className="w-full resize-y rounded-lg border border-white/15 bg-[#090c15] p-3 text-base placeholder:text-[#aeb8cc] disabled:cursor-not-allowed" />
+              <p id="reasoning-privacy" className={`${muted} mt-1`}>Share only your reasoning. Ctrl or ⌘ + Enter submits.</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button className={primary} disabled={!allowAnswer || !!pending} type="submit">Submit Answer <ArrowRight size={16}/></button>
                 {live && <button className={secondary} type="button" disabled={!!pending || !session?.allowed.solution} onClick={() => void run('solution')}><Eye size={16}/> Show Solution</button>}
               </div>
             </form>
           </Card>
-          {steps && <Replay key={session?.sessionId} steps={steps}/>}
+          {steps && <Replay key={session?.sessionId} steps={steps} values={problem.values} conclusion={conclusion} onPlay={setReplaying}/>}
         </div>
         <aside className="grid min-w-0 gap-5">
-          <Card title="Run progress" icon={<Compass size={18} className="text-[#8ebcff]"/>}>
+          <Card title="Attempt constellation" icon={<Compass size={18} className="text-[#8ebcff]"/>}>
             <p className={muted}>{session ? `${session.turnsUsed} of 3 learner turns used` : 'No active run · Up to 3 learner turns'}</p>
+            <p className={muted + ' mt-1'}>{session?.clarificationsUsed ? 'Clarification used' : 'Clarification available when needed'}</p>
             <div aria-hidden="true" className="mt-3 grid grid-cols-3 gap-2">{[1,2,3].map(n => <span key={n} className={`h-1.5 rounded-full ${n <= (session?.turnsUsed ?? 0) ? 'bg-[#ff9859]' : 'bg-[#30384c]'}`} />)}</div>
           </Card>
-          <Card title="AI tutor" icon={<Sparkles size={18} className="text-[#8ebcff]"/>}>
+          <Card title="NOVA" icon={<Sparkles size={18} className="text-[#8ebcff]"/>}>
+            {!focus && <Nova state={novaState} className="mx-auto -mt-6 h-40 w-full"/>}
+            {speechNotice && <p role="status" className={muted}>{speechNotice}</p>}
             <div ref={transcript} role="log" aria-label="Tutoring conversation" className="max-h-96 space-y-3 overflow-y-auto">
               {session?.messages.length ? session.messages.map(message => <div key={message.id} className="rounded-lg border border-white/10 bg-[#171d2d] p-3">
-                <p className={`mb-1 text-sm font-semibold ${message.role === 'tutor' ? 'text-[#8ebcff]' : 'text-[#ffba91]'}`}>{message.type === 'hint' ? 'Hint' : message.type === 'clarification' ? 'Clarifying question' : message.role === 'tutor' ? 'ThinkFirst tutor' : 'You'}</p>
-                <p className={`${muted} whitespace-pre-wrap [overflow-wrap:anywhere]`}>{message.text}</p>
+                <p className={`mb-1 text-sm font-semibold ${message.role === 'tutor' ? 'text-[#8ebcff]' : 'text-[#ffba91]'}`}>{message.type === 'hint' ? 'Hint' : message.type === 'clarification' ? 'Clarifying question' : message.role === 'tutor' ? 'NOVA' : 'You'}</p>
+                <p lang={message.role === 'tutor' ? session?.locale : undefined} className={`${muted} whitespace-pre-wrap [overflow-wrap:anywhere]`}>{message.text}</p>
+                {message.role === 'tutor' && speechSupported && <button type="button" className="mt-2 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-[#a8d0ff] hover:bg-white/10" onClick={() => speak(message.id, message.text)}><Volume2 size={14} aria-hidden="true"/>{speaking === message.id ? 'Stop reading' : 'Read aloud'}</button>}
               </div>) : <p className={muted}>Tutor feedback appears here once a run is connected.</p>}
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -213,9 +330,17 @@ export default function ThinkFirst() {
               {session && <p className={`${muted} self-center`}>{session.hintsUsed}/{session.hintLimit} hints used</p>}
             </div>
           </Card>
-          {session?.assessment && <Card title="Understanding summary" icon={<Telescope size={18} className="text-[#ffa774]"/>}>
-            <div className="[overflow-wrap:anywhere]" aria-live="polite"><p className="mb-2 text-sm font-semibold text-[#ffba91]">{session.assessment.label}</p><p className={muted}>{session.assessment.summary}</p><h3 className="mb-1 mt-4 text-sm font-semibold">Your next step</h3><p className={muted}>{session.assessment.nextStep}</p></div>
-          </Card>}
+          {session?.assessment && <div id="insights" className="scroll-mt-24"><Card title="Learning Insights" icon={<Telescope size={18} className="text-[#ffa774]"/>}>
+            <p className="mb-2 text-lg font-semibold text-[#ffba91]" aria-live="polite">{session.assessment.label}</p>
+            <p className={muted}>{session.assessment.summary}</p>
+            <dl className="my-4 grid grid-cols-3 gap-2 text-sm"><div><dt>Turns</dt><dd>{session.turnsUsed}/3</dd></div><div><dt>Hints</dt><dd>{session.hintsUsed}/{session.hintLimit}</dd></div><div><dt>Clarified</dt><dd>{session.clarificationsUsed ? 'Yes' : 'No'}</dd></div></dl>
+            {session.assessment.diagnostic && <><h3 className="mb-2 text-sm font-semibold">Misconception map</h3><ul className="space-y-2">{session.assessment.diagnostic.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-1 rounded-lg border border-white/10 p-2 text-xs">
+              <span>{diagnosticConcepts.find(([id]) => id === item.id)?.[1]}</span><span className={item.status === 'demonstrated' ? 'text-[#9ff3cd]' : item.status === 'needs-practice' ? 'text-[#ffc298]' : 'text-[#bdc7dc]'}>{({ demonstrated: 'Demonstrated', 'needs-practice': 'Needs practice', insufficient: 'Insufficient evidence' })[item.status]}</span>
+            </li>)}</ul></>}
+            {session.assessment.observedGap && <p className={muted + ' mt-3'}>Observed gap · {session.assessment.observedGap}</p>}
+            <h3 className="mb-1 mt-4 text-sm font-semibold">Your next step</h3><p className={muted}>{session.assessment.nextStep}</p>
+            {arena && session.assessment.nextProblemId && <button className={secondary + ' mt-3'} onClick={() => start(session.assessment!.nextProblemId!)}>Try the recommended exercise <ArrowRight size={15}/></button>}
+          </Card></div>}
         </aside>
       </div>
     </motion.main>}

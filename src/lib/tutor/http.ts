@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { solution } from './card.ts'
+import { reference } from './reference.ts'
+import { findProblem, officialProblem } from './problems.ts'
+import { isLocale } from './tutor-copy.ts'
 import { advance, begin, view, type Move, type RunState } from './flow.ts'
 import { gemini, isRecord, TutorFailure, type Tutor } from './provider.ts'
 import { runtimeStore, type RunStore } from './store.ts'
@@ -37,8 +39,9 @@ function send(payload: object, status = 200, headers?: HeadersInit) {
 }
 
 function snapshot(state: RunState, cookie?: string) {
-  const steps = state.disclosed ? solution : null
-  return send({ session: view(state), authorized: state.disclosed, steps, solution: steps }, 200,
+  const replay = state.disclosed ? reference(state.problemId) : null
+  const steps = replay?.steps ?? null
+  return send({ session: view(state), authorized: state.disclosed, steps, solution: steps, conclusion: replay?.conclusion }, 200,
     cookie ? { 'Set-Cookie': cookie } : undefined)
 }
 
@@ -107,20 +110,25 @@ function safeInput(text: string) {
 }
 
 async function start(request: Request, body: Record<string, unknown>, requestId: string, services: Services) {
-  if (body.problemId !== 'binary-search' || Object.keys(body).length !== 2) throw invalid()
+  const problem = findProblem(body.problemId)
+  const locale = body.locale ?? 'en'
+  if (!problem || !isLocale(locale) || Object.keys(body).some(key => !['requestId', 'problemId', 'locale'].includes(key))) throw invalid()
+  if (problem.id !== officialProblem.id && services.env.THINKFIRST_DISABLE_PRACTICE === '1') throw invalid()
   const { store, env, secret } = services
   const sessionId = digest(secret, 'run:' + requestId)
   const cookieToken = digest(secret, 'cookie:' + requestId)
   const owner = digest(secret, 'owner:' + cookieToken)
   const key = namespace + 'run:' + sessionId
   const existing = await store.get(key)
-  const state = existing ? readRun(existing, owner) : begin(sessionId, owner)
+  const state = existing ? readRun(existing, owner) : begin(sessionId, owner, problem.id, locale)
+  if (existing && ((state.problemId ?? officialProblem.id) !== problem.id || (state.locale ?? 'en') !== locale)) throw conflict()
   if (!existing) {
     const edgeIp = (env.VERCEL === '1' ? request.headers.get('x-vercel-forwarded-for') : null)?.split(',')[0].trim()
     const bucket = digest(secret, 'start:' + (edgeIp || 'shared'))
     if (!await store.limit(namespace + bucket, edgeIp ? 20 : 90, 60)) throw throttle()
     if (!await store.create(key, JSON.stringify(state), lifetime)) {
       const latest = readRun(await store.get(key), owner)
+      if ((latest.problemId ?? officialProblem.id) !== problem.id || (latest.locale ?? 'en') !== locale) throw conflict()
       return snapshot(latest, sessionCookie(request, env, sessionId, cookieToken))
     }
   }
@@ -187,6 +195,7 @@ export function createHandler(endpoint: Endpoint, dependency?: Services) {
       const configuration = error instanceof TutorFailure && error.kind === 'configuration'
       const invalidReply = error instanceof TutorFailure && error.kind === 'invalid'
       return send({ error: configuration ? 'provider_configuration' : invalidReply ? 'provider_response' : 'unavailable',
+        providerReason: configuration ? error.reason : undefined,
         message: configuration ? 'The Gemini connection is unavailable. Try again once it has been restored.'
           : 'The tutor could not process the request. Try again.' }, 503)
     }

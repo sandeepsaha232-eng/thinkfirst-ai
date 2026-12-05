@@ -1,12 +1,20 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export default function Atmosphere({ active }: { active: boolean }) {
+  const surface = useRef<HTMLDivElement>(null)
+  const [inView, setInView] = useState(false)
+  useEffect(() => {
+    if (!surface.current || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting))
+    observer.observe(surface.current)
+    return () => observer.disconnect()
+  }, [])
   const ink = useRef<HTMLCanvasElement>(null)
   const stars = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
-    if (!active || !stars.current) return
+    if (!active || !inView || !stars.current) return
     const canvas = stars.current
     const ctx = canvas.getContext('2d')
     if (!ctx) return
@@ -16,7 +24,7 @@ export default function Atmosphere({ active }: { active: boolean }) {
     import(/* webpackIgnore: true */ /* turbopackIgnore: true */ source).then(({ fluidSimulation }) => {
       if (alive && ink.current) stop = fluidSimulation(ink.current)
     }).catch(() => {})
-    const points = Array.from({ length: 720 }, (_, i) => ({
+    const points = Array.from({ length: canvas.clientWidth < 650 ? 190 : 530 }, (_, i) => ({
       spread: Math.random(), angle: Math.random() * 6.283, radius: Math.sqrt(Math.random()),
       arm: i % 3, size: Math.random() * 1.5 + .35, warm: i % 5 < 2, jitter: Math.random() - .5,
     }))
@@ -42,9 +50,8 @@ export default function Atmosphere({ active }: { active: boolean }) {
     }
     frame = requestAnimationFrame(draw)
     return () => { alive = false; cancelAnimationFrame(frame); stop?.() }
-  }, [active])
-  if (!active) return null
-  return <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+  }, [active, inView])
+  return <div ref={surface} aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
     <canvas ref={ink} className="absolute inset-0 size-full opacity-70" />
     <canvas ref={stars} className="absolute inset-0 size-full" />
   </div>

@@ -52,3 +52,13 @@ The labelled rule-based fallback activates after network, quota or upstream serv
 The local Node test suite passed 26 deterministic cases. It covers the prescribed flows, quota handling, malformed AI responses, concurrent requests, idempotency, isolated runs, and restricted worked-solution disclosure. The live Gemini test requires provider credentials and network access. The Vercel release and Make production-preview checks require their respective environments.
 
 [Submission description, live demo and judge Q&A](SUBMISSION.md)
+
+## Product experience
+
+The public page links to the official challenge, Practice Arena, learning reports, NOVA, and the tutoring philosophy. The Reasoning Laboratory supports editable traces, keyboard submission, reduced motion, high contrast, and optional browser speech synthesis for visible tutor messages. Tools for playback, elimination shading and the worked table use server-authorized solution data.
+
+The official exercise remains the Concept Card array and target. Eight separate Binary Search extensions cover difficulty and edge cases. The server derives references and binds a run to the selected problem and language. Set `THINKFIRST_DISABLE_PRACTICE=1` and rebuild to verify or publish the official challenge on its own.
+
+Gemini scores the selected exercise in one structured request. The system prompt distinguishes untrusted learner text from rubric and session rules. The server validates checkpoints and exact evidence quotes, controls all solution and turn decisions, and publishes the qualitative Misconception Map only after completion. A deterministic recommendation links to one follow-up exercise where practice is enabled.
+
+English, Hindi, and Bengali tutor messages use reviewed wording selected by the validated response. The official Concept Card, practice problems and worked replay are presented in English. Speech requires a matching browser voice. Assessment depends on access to a working Gemini key and model. During qualifying outages, the existing rule-based fallback applies only to the official English exercise.
