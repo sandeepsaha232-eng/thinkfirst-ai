@@ -178,7 +178,7 @@ export function createHandler(endpoint: Endpoint, dependency?: Services) {
       const body = await bodyOf(request)
       if (typeof body.requestId !== 'string' || !uuid.test(body.requestId)) throw invalid()
       const requestId = body.requestId.toLowerCase()
-      const services = dependency ?? { ...runtimeStore(env), tutor: gemini(fetch, env), env }
+      const services = dependency ?? { ...await runtimeStore(env), tutor: gemini(fetch, env), env }
       return endpoint === 'start' ? await start(request, body, requestId, services)
         : await submit(request, body, requestId, endpoint, services)
     } catch (error) {

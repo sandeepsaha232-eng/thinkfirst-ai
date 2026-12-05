@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import type { Ratelimit } from '@upstash/ratelimit'
+import type { Redis } from '@upstash/redis'
 
 export interface RunStore {
   get(key: string): Promise<string | null>
@@ -12,32 +14,27 @@ if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
 return 1
 `
-const rateLimit = `
-local count = redis.call('INCR', KEYS[1])
-if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-if count <= tonumber(ARGV[2]) then return 1 end
-return 0
-`
-
-export function redisStore(url: string, token: string, fetcher: typeof fetch = fetch): RunStore {
-  async function redis(command: (string | number)[]) {
-    const response = await fetcher(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(command),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(2500),
-    })
-    if (!response.ok) throw new Error('Session storage unavailable')
-    const data = await response.json()
-    if (!Object.hasOwn(data, 'result') || data.error) throw new Error('Session storage unavailable')
-    return data.result
-  }
+export function redisStore(redis: Redis): RunStore {
+  const limiters = new Map<string, Promise<Ratelimit>>()
   return {
-    get: async key => redis(['GET', key]),
-    create: async (key, value, seconds) => (await redis(['SET', key, value, 'NX', 'EX', seconds])) === 'OK',
-    replace: async (key, before, after) => (await redis(['EVAL', compareAndSet, 1, key, before, after])) === 1,
-    limit: async (key, max, seconds) => (await redis(['EVAL', rateLimit, 1, key, seconds, max])) === 1,
+    get: key => redis.get<string>(key),
+    create: async (key, value, seconds) => (await redis.set(key, value, { nx: true, ex: seconds })) === 'OK',
+    replace: async (key, before, after) => (await redis.eval<string[], number>(compareAndSet, [key], [before, after])) === 1,
+    limit: async (key, max, seconds) => {
+      const policy = `${max}:${seconds}`
+      let limiter = limiters.get(policy)
+      if (!limiter) {
+        limiter = import('@upstash/ratelimit').then(({ Ratelimit }) => new Ratelimit({
+          redis,
+          limiter: Ratelimit.fixedWindow(max, `${seconds} s`),
+          prefix: `thinkfirst:ratelimit:${policy}`,
+          ephemeralCache: false,
+          timeout: 0,
+        }))
+        limiters.set(policy, limiter)
+      }
+      return (await (await limiter).limit(key)).success
+    },
   }
 }
 
@@ -82,7 +79,8 @@ export function memoryStore(now = Date.now): RunStore {
 }
 
 let local: { store: RunStore; secret: string } | undefined
-export function runtimeStore(env = process.env) {
+let shared: { store: Promise<RunStore>; secret: string; url: string } | undefined
+export async function runtimeStore(env = process.env) {
   const url = env.UPSTASH_REDIS_REST_URL
   const token = env.UPSTASH_REDIS_REST_TOKEN
   if (url || token || env.NODE_ENV === 'production') {
@@ -91,7 +89,14 @@ export function runtimeStore(env = process.env) {
       || endpoint.username || endpoint.password || !token || /\s/u.test(token)) {
       throw new Error('Configure a shared session store')
     }
-    return { store: redisStore(endpoint.origin, token), secret: token }
+    if (shared?.url !== endpoint.origin || shared.secret !== token) {
+      shared = {
+        store: import('../redis.ts').then(({ createRedis }) => redisStore(createRedis(endpoint.origin, token))),
+        secret: token,
+        url: endpoint.origin,
+      }
+    }
+    return { store: await shared.store, secret: token }
   }
 
   local ??= { store: memoryStore(), secret: randomBytes(32).toString('base64url') }

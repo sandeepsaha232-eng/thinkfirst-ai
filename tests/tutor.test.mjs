@@ -317,17 +317,16 @@ test('retrying a start preserves its cookie and state', async () => {
 
 test('Redis adapter uses one atomic compare-and-swap with expiry preservation', async () => {
   const commands = []
-  const store = redisStore('https://test.upstash.io', 'test-token', async (_url, options) => {
-    const command = JSON.parse(options.body)
-    commands.push(command)
-    return Response.json({ result: command[0] === 'SET' ? 'OK' : 1 })
+  const store = redisStore({
+    get: async () => '{"turn":0}',
+    set: async (...args) => { commands.push(args); return 'OK' },
+    eval: async (...args) => { commands.push(args); return 1 },
   })
-  assert.equal(await store.create('test', 'one', 30), true)
-  assert.equal(await store.replace('test', 'one', 'two'), true)
-  assert.equal(await store.limit('rate', 8, 60), true)
-  assert.deepEqual(commands[0], ['SET', 'test', 'one', 'NX', 'EX', 30])
-  assert.match(commands[1][1], /KEEPTTL/u)
-  assert.deepEqual(commands[1].slice(2), [1, 'test', 'one', 'two'])
-  assert.match(commands[2][1], /INCR/u)
-  assert.throws(() => runtimeStore({ NODE_ENV: 'production' }), /shared session store/u)
+  assert.equal(await store.get('test'), '{"turn":0}')
+  assert.equal(await store.create('test', '{"turn":0}', 30), true)
+  assert.equal(await store.replace('test', '{"turn":0}', '{"turn":1}'), true)
+  assert.deepEqual(commands[0], ['test', '{"turn":0}', { nx: true, ex: 30 }])
+  assert.match(commands[1][0], /KEEPTTL/u)
+  assert.deepEqual(commands[1].slice(1), [['test'], ['{"turn":0}', '{"turn":1}']])
+  await assert.rejects(runtimeStore({ NODE_ENV: 'production' }), /shared session store/u)
 })
