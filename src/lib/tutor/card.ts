@@ -41,7 +41,7 @@ export const guidance = {
   },
   linear: {
     label: 'jumping to a midpoint instead of scanning each element',
-    hint: ['Which position would let you eliminate a large portion of the search range with a single comparison?', 'Begin at the floor of the average of the two bounds. Compare the value there with the target before choosing another position.'],
+    hint: ['You are describing Linear Search: it checks elements one by one until 31 appears. That would find the target, but this exercise asks for Binary Search on the sorted array. Which position is in the middle of the full range?', 'You identified Linear Search correctly. Now compare it with Binary Search: this array has nine positions. Which midpoint should Binary Search inspect first, and what value is at that position?'],
     next: 'On the same array, list only the positions checked by Binary Search and compare that trace with a sequential scan.',
   },
   direction: {

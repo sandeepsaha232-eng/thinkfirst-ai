@@ -170,6 +170,19 @@ test('partially correct answers receive a targeted hint and no solution', async 
   assert.equal(result.body.solution, null)
 })
 
+test('a learner proposing a linear scan gets a named, personalized Hinglish comparison', async () => {
+  const spokenStrategy = 'My strategy is to use a for loop, check each element one by one until I find 31. This is linear search which we will apply.'
+  const deliberatelyMisfocusedTutor = async () => ({ ...mock(trace), gap: 'direction', nextStep: 'direction' })
+  const run = await start(app(deliberatelyMisfocusedTutor), undefined, 'binary-search', 'hinglish')
+  const result = await run.answer(spokenStrategy)
+  counters(result, 1, 1, 'hint')
+  const reply = result.body.session.messages.at(-1).text
+  assert.match(reply, /Linear Search/u)
+  assert.match(reply, /Binary Search/u)
+  assert.match(reply, /31/u)
+  assert.equal(result.body.session.provider, 'primary')
+})
+
 test('neutral clarification followed by correct answer preserves the top label', async () => {
   const run = await start(app())
   const first = await run.answer(ambiguous)

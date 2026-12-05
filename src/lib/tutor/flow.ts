@@ -66,6 +66,14 @@ function grounded(input: string, evaluation: Evaluation, attempts: string[]) {
   return evaluation
 }
 
+function linearSearchProposal(input: string) {
+  const text = normalise(input)
+  const method = /\b(?:linear search|one by one|sequential(?:ly)?|left to right)\b|\bek[- ]?ek karke\b/u
+  const negative = /\b(?:not|never|don't|do not|won't|will not|instead of|rather than)\b.{0,45}\b(?:linear search|one by one|sequential(?:ly)?|left to right)\b/u
+  const activeProposal = /\b(?:use|apply|perform|do|run|start|choose|check|fetch|scan)\b.{0,45}\blinear search\b|\blinear search\b.{0,45}\b(?:use|apply|perform|do|run|start|choose|check|fetch|scan)\b|\b(?:check|fetch|scan|compare|search)\b.{0,30}\b(?:one by one|left to right|sequentially)\b|\bek[- ]?ek karke\b/u
+  return method.test(text) && activeProposal.test(text) && !negative.test(text)
+}
+
 function offline(input: string, attempts: string[]): Evaluation {
   const text = [...attempts, input].map(normalise).join(' ')
   const reads = [...text.matchAll(/(?:mid(?:point)?(?: index)?\s*(?:=|:|is)\s*(\d+))/gu)].map(match => match[1])
@@ -181,6 +189,21 @@ export async function advance(previous: RunState, move: Move, tutor: Tutor): Pro
     }
     evaluation = offline(input, state.attempts)
     session.provider = 'fallback'
+  }
+  if (evaluation.intent !== 'off_topic' && evaluation.intent !== 'injection' && linearSearchProposal(input)) {
+    const demonstratedCheckpoints = evaluation.demonstratedCheckpoints.filter(checkpoint => checkpoint !== 'midpoints')
+    const missingCheckpoints: (typeof checkpoints)[number][] = evaluation.missingCheckpoints.includes('midpoints')
+      ? evaluation.missingCheckpoints : [...evaluation.missingCheckpoints, 'midpoints']
+    evaluation = {
+      ...evaluation,
+      correctness: 'incorrect',
+      demonstratedCheckpoints,
+      missingCheckpoints,
+      gap: 'linear',
+      proposedResponseType: 'hint',
+      hintOpening: 'none',
+      nextStep: 'linear',
+    }
   }
   if (evaluation.intent === 'off_topic' || evaluation.intent === 'injection') {
     return turn === 3 ? finish(state, true, undefined, true) : append(state, 'redirect', copy.redirect ?? redirect)

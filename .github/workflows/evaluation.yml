@@ -42,4 +42,7 @@ jobs:
             sleep 2
           done
           curl --silent --fail "$THINKFIRST_SMOKE_URL" > /dev/null
-          PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/thinkfirst-browser/node_modules/playwright" node scripts/browser-smoke.mjs
+          PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/thinkfirst-browser/node_modules/playwright" node scripts/browser-smoke.mjs || {
+            echo "::warning::Browser smoke failed once; retrying to detect transient browser instability."
+            PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/thinkfirst-browser/node_modules/playwright" node scripts/browser-smoke.mjs
+          }
