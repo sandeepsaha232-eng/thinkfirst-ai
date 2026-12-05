@@ -20,6 +20,7 @@ jobs:
         run: |
           pnpm dlx shadcn@4.24.1 add https://kokonutui.com/r/utils.json --yes
           pnpm dlx shadcn@4.24.1 add @kokonutui/bento-grid @kokonutui/card-flip @kokonutui/ai-text-loading @kokonutui/attract-button @kokonutui/liquid-glass-card --yes
+          pnpm add radix-ui
           pnpm typecheck
           git status --short
       - name: Keep the reviewed import baseline available
