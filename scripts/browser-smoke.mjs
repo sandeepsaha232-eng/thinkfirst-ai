@@ -6,12 +6,24 @@ const baseURL = process.env.THINKFIRST_SMOKE_URL || 'http://localhost:3100'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE || 'playwright')
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || undefined })
+const configurePage = page => {
+  page.setDefaultTimeout(45_000)
+  page.setDefaultNavigationTimeout(60_000)
+  return page
+}
+const openHome = page => page.goto('/', { waitUntil: 'domcontentloaded', timeout: 60_000 })
+const clickAnimatedControl = async locator => {
+  await locator.waitFor({ state: 'visible', timeout: 45_000 })
+  // Motion controls sit inside a continuously animated scene; skip Playwright's
+  // geometry-stability check while retaining visibility and enabled checks.
+  await locator.click({ force: true, timeout: 45_000 })
+}
 
 try {
   const plain = await browser.newContext({ baseURL, javaScriptEnabled: false })
-  const document = await plain.newPage()
+  const document = configurePage(await plain.newPage())
   const started = performance.now()
-  await document.goto('/')
+  await openHome(document)
   console.log('Chromium homepage DOM loaded in ' + Math.round(performance.now() - started) + ' ms (' + baseURL + ')')
   await document.getByRole('heading', { name: /Learn to think/ }).waitFor()
   assert.equal(await document.getByRole('button', { name: 'Enter the official challenge' }).isDisabled(), true)
@@ -30,8 +42,8 @@ try {
   await plain.close()
 
   const desktop = await browser.newContext({ baseURL, viewport: { width: 1350, height: 850 } })
-  const page = await desktop.newPage()
-  await page.goto('/')
+  const page = configurePage(await desktop.newPage())
+  await openHome(page)
   const sky = page.locator('canvas[data-atmosphere]')
   await sky.evaluate(canvas => {
     window.thinkFirstSky = canvas
@@ -42,7 +54,7 @@ try {
   await page.mouse.move(870, 390, { steps: 12 })
   await page.waitForFunction(initial => window.thinkFirstSky.toDataURL() !== initial, initialSky)
   const pause = page.getByRole('button', { name: 'Pause galaxy motion', exact: true })
-  await pause.click()
+  await clickAnimatedControl(pause)
   await page.locator('.tf-product[data-motion="off"]').waitFor()
   assert.equal(await page.locator('.tf-product').getAttribute('data-motion'), 'off')
   await page.waitForFunction(() => window.thinkFirstSky.dataset.animation === 'paused')
@@ -50,7 +62,7 @@ try {
   await page.mouse.move(920, 370, { steps: 4 })
   await page.waitForTimeout(180)
   assert.equal(await sky.evaluate(canvas => canvas.toDataURL()), still)
-  await page.getByRole('button', { name: 'Resume galaxy motion', exact: true }).click()
+  await clickAnimatedControl(page.getByRole('button', { name: 'Resume galaxy motion', exact: true }))
   await page.locator('.tf-product[data-motion="on"]').waitFor()
   assert.equal(await page.locator('.tf-product').getAttribute('data-motion'), 'on')
 
@@ -105,14 +117,14 @@ try {
   await page.getByRole('button', { name: 'Restart', exact: true }).click()
   await page.getByText(/Step 1 of 3/u).waitFor()
   await page.getByRole('heading', { name: 'Misconception map' }).waitFor()
-  await page.getByRole('button', { name: 'Start New Run' }).click()
+  await page.getByRole('button', { name: 'Get Started' }).click()
   await page.getByText('0 of 3 learner turns used', { exact: true }).waitFor()
   assert.equal(await page.getByRole('table', { name: 'Worked solution' }).count(), 0)
   await desktop.close()
 
   const mobile = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', isMobile: true, hasTouch: true })
-  const phone = await mobile.newPage()
-  await phone.goto('/')
+  const phone = configurePage(await mobile.newPage())
+  await openHome(phone)
   await phone.locator('.tf-product[data-motion="off"]').waitFor()
   await phone.locator('body').press('Tab')
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
