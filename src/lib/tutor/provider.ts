@@ -158,26 +158,3 @@ export function gemini(fetcher: typeof fetch = fetch, env: NodeJS.ProcessEnv = p
   }
 
 }
-
-export function pythonAgent(fetcher: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): Tutor {
-  return async (input, context) => {
-    const endpoint = env.TUTOR_AGENT_URL?.trim()
-    const token = env.TUTOR_AGENT_TOKEN?.trim()
-    if (!endpoint || !token) throw new TutorFailure('configuration', 'missing')
-    let url: URL
-    try { url = new URL(endpoint) } catch { throw new TutorFailure('configuration', 'request') }
-    if (url.protocol !== 'https:' && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') throw new TutorFailure('configuration', 'request')
-    try {
-      const response = await fetcher(new URL('/v1/evaluate', url), {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ learnerSubmission: input, context, rubric: rubric(context.problemId ?? 'binary-search') }), signal: AbortSignal.timeout(9000), cache: 'no-store',
-      })
-      if (!response.ok) throw new TutorFailure(response.status === 429 || response.status >= 500 ? 'temporary' : 'configuration')
-      const data = await response.json()
-      return parseEvaluation(data)
-    } catch (error) {
-      if (error instanceof TutorFailure) throw error
-      throw new TutorFailure('temporary')
-    }
-  }
-}
