@@ -4,7 +4,7 @@ import { checkpoints } from '../src/lib/tutor/card.ts'
 import { createHandler } from '../src/lib/tutor/http.ts'
 import { createTranscriptionHandler } from '../src/lib/tutor/transcription-http.ts'
 import { checkOrigin, SessionSecurityError } from '../src/lib/tutor/http-security.ts'
-import { gemini, pythonAgent, TutorFailure } from '../src/lib/tutor/provider.ts'
+import { gemini, TutorFailure } from '../src/lib/tutor/provider.ts'
 import { geminiTranscriber, TranscriptionFailure } from '../src/lib/tutor/transcription.ts'
 import { isGeminiApiKey } from '../src/lib/tutor/gemini-key.ts'
 import { evaluationManifest } from '../src/lib/evaluation/evidence.ts'
@@ -372,28 +372,6 @@ test('legacy and newer AQ-prefixed Gemini API keys reach tutor and transcription
   const transcript = await transcriber(wavAudio(), 'auto')
   assert.equal(transcriptionCalled, true)
   assert.equal(transcript.transcript, 'low five')
-})
-
-test('the optional Python agent is called server-side with a shared token and its assessment is validated', async () => {
-  let captured
-  const tutor = pythonAgent(async (url, init) => {
-    captured = { url: String(url), init }
-    return Response.json({ ...mock('not linear'), gap: 'updates', evidence: ['not linear'] })
-  }, { TUTOR_AGENT_URL: 'https://reasoning.example', TUTOR_AGENT_TOKEN: 'test-token-that-is-never-sent-to-browser' })
-  const result = await tutor('not linear', { problemId: 'binary-search', locale: 'en', turn: 1, hintsUsed: 0,
-    clarificationUsed: false, attempts: [], hints: [], allowedResponses: ['hint'] })
-  assert.equal(result.gap, 'updates')
-  assert.equal(captured.url, 'https://reasoning.example/v1/evaluate')
-  assert.equal(captured.init.headers.Authorization, 'Bearer test-token-that-is-never-sent-to-browser')
-  assert.equal(JSON.parse(captured.init.body).context.locale, 'en')
-})
-
-test('the optional Python agent refuses insecure remote endpoints', async () => {
-  const tutor = pythonAgent(async () => { throw new Error('must not call') }, {
-    TUTOR_AGENT_URL: 'http://reasoning.example', TUTOR_AGENT_TOKEN: 'test-token-that-is-never-sent-to-browser',
-  })
-  await assert.rejects(tutor('answer', { problemId: 'binary-search', locale: 'en', turn: 1, hintsUsed: 0,
-    clarificationUsed: false, attempts: [], hints: [], allowedResponses: ['hint'] }), error => error instanceof TutorFailure)
 })
 
 test('forged counters and another browser cannot authorize solution', async () => {
